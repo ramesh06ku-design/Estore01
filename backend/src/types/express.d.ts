@@ -7,6 +7,7 @@ declare global {
       requestId: string;
       auth?: AuthPrincipal;
       tenant?: TenantContext;
+      rawBody?: Buffer;
     }
   }
 }

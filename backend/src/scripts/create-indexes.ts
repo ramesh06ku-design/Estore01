@@ -15,6 +15,9 @@ import { InventoryItemModel, InventoryMovementModel } from '../modules/inventory
 import { MediaAssetModel } from '../modules/media/media.model.js';
 import { MediaCleanupModel, MediaQuotaModel } from '../modules/media/media-cleanup.model.js';
 import { SkuClaimModel } from '../modules/products/sku-claim.model.js';
+import { CartModel } from '../modules/carts/cart.model.js';
+import { IdempotencyRecordModel, OrderModel, OrderReservationModel, OrderStatusHistoryModel } from '../modules/orders/order.model.js';
+import { PaymentAttemptModel, PaymentTransactionModel, PaymentVerificationEventModel, ProviderWebhookEventModel, ReconciliationExceptionModel, ShopPaymentSettingsModel } from '../modules/payments/payment.model.js';
 
 async function run(): Promise<void> {
   await connectDatabase();
@@ -29,6 +32,10 @@ async function run(): Promise<void> {
     ShopInvitationModel.createIndexes(),
     PlanModel.createIndexes(), ShopUsageModel.createIndexes(), CategoryModel.createIndexes(), ProductModel.createIndexes(), ProductVariantModel.createIndexes(), InventoryItemModel.createIndexes(), InventoryMovementModel.createIndexes(), MediaAssetModel.createIndexes(),
     MediaCleanupModel.createIndexes(), MediaQuotaModel.createIndexes(), SkuClaimModel.createIndexes(),
+    CartModel.createIndexes(), OrderModel.createIndexes(), OrderReservationModel.createIndexes(),
+    OrderStatusHistoryModel.createIndexes(), IdempotencyRecordModel.createIndexes(),
+    ShopPaymentSettingsModel.createIndexes(), PaymentAttemptModel.createIndexes(), PaymentTransactionModel.createIndexes(),
+    PaymentVerificationEventModel.createIndexes(), ProviderWebhookEventModel.createIndexes(), ReconciliationExceptionModel.createIndexes(),
   ]);
   logger.info('Database indexes created');
 }

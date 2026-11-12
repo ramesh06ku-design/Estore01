@@ -24,6 +24,27 @@ const schema = z.object({
   EMAIL_FROM: z.string().email().default('no-reply@estore.local'),
   PUBLIC_APP_URL: z.string().url().default('http://localhost:3000'),
   MAX_VARIANTS_PER_PRODUCT: z.coerce.number().int().min(1).max(500).default(100),
+  MAX_CART_LINES: z.coerce.number().int().min(1).max(500).default(100),
+  MAX_CART_QUANTITY: z.coerce.number().int().min(1).max(999).default(99),
+  CART_TTL_DAYS: z.coerce.number().int().min(1).max(365).default(30),
+  RESERVATION_TTL_MINUTES: z.coerce.number().int().min(1).max(1440).default(15),
+  CHECKOUT_SHIPPING_PAISE: z.coerce.number().int().min(0).max(1_000_000_000).default(0),
+  IDEMPOTENCY_TTL_HOURS: z.coerce.number().int().min(1).max(168).default(24),
+  PUBLIC_API_URL: z.string().url().default('http://localhost:4000'),
+  CASHFREE_ENABLED: z.enum(['true', 'false']).default('false'),
+  CASHFREE_ENVIRONMENT: z.enum(['sandbox', 'production']).default('sandbox'),
+  CASHFREE_CLIENT_ID: z.string().min(1).optional(),
+  CASHFREE_CLIENT_SECRET: z.string().min(1).optional(),
+  CASHFREE_API_VERSION: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).default('2026-01-01'),
+  CASHFREE_PRODUCTION_COLLECTION_ENABLED: z.enum(['true', 'false']).default('false'),
+  CASHFREE_SETTLEMENT_APPROVED: z.enum(['true', 'false']).default('false'),
+  CASHFREE_SETTLEMENT_MODEL: z.enum(['disabled', 'platform_merchant', 'per_shop_merchant', 'easy_split']).default('disabled'),
+  CASHFREE_WEBHOOK_TOLERANCE_SECONDS: z.coerce.number().int().min(30).max(3600).default(300),
+  RAZORPAY_ENABLED: z.enum(['true', 'false']).default('false'),
+  RAZORPAY_KEY_ID: z.string().min(1).optional(),
+  RAZORPAY_KEY_SECRET: z.string().min(1).optional(),
+  RAZORPAY_WEBHOOK_SECRET: z.string().min(1).optional(),
+  PAYMENT_RECONCILIATION_RETRY_MINUTES: z.coerce.number().int().min(1).max(1440).default(15),
   MEDIA_PROVIDER: z.enum(['development', 'cloudinary']).default('development'),
   CLOUDINARY_CLOUD_NAME: z.string().optional(),
   CLOUDINARY_API_KEY: z.string().optional(),
@@ -67,6 +88,16 @@ if (env.EMAIL_PROVIDER === 'http' && (!env.EMAIL_HTTP_ENDPOINT || !env.EMAIL_HTT
 }
 if (env.MEDIA_PROVIDER === 'cloudinary' && (!env.CLOUDINARY_CLOUD_NAME || !env.CLOUDINARY_API_KEY || !env.CLOUDINARY_API_SECRET)) {
   throw new Error('Cloudinary credentials are required when MEDIA_PROVIDER=cloudinary');
+}
+if (env.CASHFREE_ENABLED === 'true' && (!env.CASHFREE_CLIENT_ID || !env.CASHFREE_CLIENT_SECRET)) {
+  throw new Error('Cashfree credentials are required when CASHFREE_ENABLED=true');
+}
+if (env.CASHFREE_ENVIRONMENT === 'production' && env.CASHFREE_ENABLED === 'true'
+  && (env.CASHFREE_PRODUCTION_COLLECTION_ENABLED !== 'true' || env.CASHFREE_SETTLEMENT_APPROVED !== 'true' || env.CASHFREE_SETTLEMENT_MODEL === 'disabled')) {
+  throw new Error('Cashfree production requires explicit collection enablement and an approved settlement model');
+}
+if (env.RAZORPAY_ENABLED === 'true' && (!env.RAZORPAY_KEY_ID || !env.RAZORPAY_KEY_SECRET || !env.RAZORPAY_WEBHOOK_SECRET)) {
+  throw new Error('Razorpay credentials are required when RAZORPAY_ENABLED=true');
 }
 
 export const corsOrigins = env.CORS_ORIGINS.split(',').map((value) => value.trim()).filter(Boolean);

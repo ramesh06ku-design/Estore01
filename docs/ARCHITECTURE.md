@@ -37,3 +37,23 @@
 - Inventory items separate on-hand and reserved quantities. Adjustments use an atomic expression that prevents on-hand stock falling below reserved stock; every successful mutation creates a movement and audit event in the same transaction.
 - Plan definitions are configurable records. Atomic usage/quota counters prevent publication and image-limit races. Downgrades preserve existing data and block only new over-limit actions.
 - Media public IDs are server generated. Provider inspection validates content and size before attachment. Durable cleanup tasks use bounded exponential backoff and check current references before deletion.
+
+## Phase 4 commerce decisions
+
+- A cart is unique per `(shopId, customerId)` and embeds bounded product/variant/quantity lines. It stores no authoritative price and creates no reservation. TTL cleanup removes abandoned carts.
+- Orders embed immutable checkout snapshots. This preserves historical product identity and pricing without a redundant order-line collection.
+- Reservations are separate durable records because they have an independent active/released/finalized lifecycle and expiry-worker access pattern.
+- Checkout uses a unique tenant/customer idempotency record. The record, order, reservation increments, history, cart clear, and audit event share one transaction.
+- Phase 3 inventory remains authoritative. Conditional expressions reserve against `stockOnHand - reservedStock`; permanent reduction occurs only through the internal authorized payment-finalization boundary.
+- Expiry and finalization claim reservation state transactionally. Write conflicts serialize races, preventing double release or finalization.
+- Order, payment, and fulfillment status are separate. Admin APIs cannot mutate payment status. Phase 5 owns Razorpay verification and Direct UPI manual-review decisions.
+- Money remains safe integer paise. Shipping is server configured; tax and discount snapshots are explicit zero-valued extension points pending policy.
+
+## Phase 5 payment decisions
+
+- Payment attempts, immutable transactions, verification events, webhook inbox records, reconciliation exceptions, and shop settings have separate lifecycles and indexes.
+- Gateway amounts originate from immutable orders. Cashfree conversion to two-decimal INR happens only at the provider boundary; Razorpay continues to use paise.
+- Webhook signatures use exact captured request bytes. Provider order references map to stored attempts and tenants; webhook payload tenant hints are never authoritative.
+- A successful financial verification and Phase 4 inventory finalization share one transaction. Expired reservations produce paid-but-unfulfillable exceptions without erasing payment evidence or inventing refunds.
+- Direct UPI UTR/screenshots remain evidence until a tenant-authorized verifier affirms the actual bank receipt, recipient, and amount.
+- Production Cashfree collection is fail-closed behind merchant/settlement approval configuration. Split transfers, payouts, commission collection, and settlement automation remain excluded.

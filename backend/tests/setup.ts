@@ -11,6 +11,11 @@ process.env.JWT_ACCESS_SECRET = 'test-secret-that-is-longer-than-thirty-two-char
 process.env.BCRYPT_ROUNDS = '4';
 process.env.RATE_LIMIT_MAX = '1000';
 process.env.AUTH_RATE_LIMIT_MAX = '1000';
+process.env.CASHFREE_ENABLED = 'true';
+process.env.CASHFREE_ENVIRONMENT = 'sandbox';
+process.env.CASHFREE_CLIENT_ID = 'test-cashfree-client';
+process.env.CASHFREE_CLIENT_SECRET = 'test-cashfree-secret';
+process.env.RAZORPAY_ENABLED = 'false';
 process.env.MONGOMS_DOWNLOAD_DIR = resolve(process.cwd(), '.cache', 'mongodb-binaries');
 
 const databasePath = resolve(process.cwd(), '.cache', 'mongodb-data', randomUUID());

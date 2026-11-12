@@ -1,5 +1,5 @@
 import cors from 'cors';
-import express from 'express';
+import express, { type Request } from 'express';
 import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
 import { AppError } from './common/errors/app-error.js';
@@ -33,7 +33,14 @@ app.use(rateLimit({
     error: { code: 'RATE_LIMITED', message: 'Too many requests; try again later' },
   }),
 }));
-app.use(express.json({ limit: env.REQUEST_BODY_LIMIT, strict: true }));
+app.use(express.json({
+  limit: env.REQUEST_BODY_LIMIT,
+  strict: true,
+  verify(req, _res, buffer) {
+    const request = req as Request;
+    if (request.originalUrl.startsWith('/api/v1/provider/')) request.rawBody = Buffer.from(buffer);
+  },
+}));
 app.use(express.urlencoded({ extended: false, limit: env.REQUEST_BODY_LIMIT }));
 app.use('/api/v1', apiRouter);
 app.use(notFound);

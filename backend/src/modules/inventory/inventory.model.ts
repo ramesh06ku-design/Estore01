@@ -10,7 +10,7 @@ export const InventoryItemModel = (models.InventoryItem as Model<InventoryItem> 
 const movementSchema = new Schema({
   shopId: { type: Schema.Types.ObjectId, required: true }, inventoryItemId: { type: Schema.Types.ObjectId, required: true, ref: 'InventoryItem' },
   productId: { type: Schema.Types.ObjectId, required: true }, variantId: { type: Schema.Types.ObjectId }, delta: { type: Number, required: true },
-  reason: { type: String, enum: ['initial', 'restock', 'correction', 'damage', 'return'], required: true }, note: { type: String, maxlength: 500 },
+  reason: { type: String, enum: ['initial', 'restock', 'correction', 'damage', 'return', 'sale'], required: true }, note: { type: String, maxlength: 500 },
   actorId: { type: Schema.Types.ObjectId, required: true }, balanceAfter: { type: Number, required: true },
 }, { timestamps: { createdAt: true, updatedAt: false }, strict: 'throw' });
 movementSchema.index({ shopId: 1, inventoryItemId: 1, createdAt: -1 }, { name: 'inventory_movement_history' });

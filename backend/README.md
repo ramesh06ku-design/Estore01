@@ -48,6 +48,23 @@ The API defaults to `http://localhost:4000`. Tenant routes require a shop host s
 | `RATE_LIMIT_WINDOW_MS` | No | Rate-limit window; default 15 minutes |
 | `RATE_LIMIT_MAX` | No | Requests per IP/window; default `200` |
 | `LOG_LEVEL` | No | Pino log level; default `info` |
+| `MAX_CART_LINES` | No | Maximum distinct cart lines; default `100` |
+| `MAX_CART_QUANTITY` | No | Maximum quantity per cart line; default `99` |
+| `CART_TTL_DAYS` | No | Abandoned-cart lifetime; default `30` |
+| `RESERVATION_TTL_MINUTES` | No | Unpaid stock reservation lifetime; default `15` |
+| `CHECKOUT_SHIPPING_PAISE` | No | Server-configured flat shipping foundation; default `0` |
+| `IDEMPOTENCY_TTL_HOURS` | No | Checkout-key retention; default `24` |
+| `PUBLIC_API_URL` | Yes for webhooks | Public HTTPS API origin |
+| `CASHFREE_ENABLED` | No | Enables Cashfree adapter; default `false` |
+| `CASHFREE_ENVIRONMENT` | No | `sandbox` or `production`; default `sandbox` |
+| `CASHFREE_CLIENT_ID` / `CASHFREE_CLIENT_SECRET` | When enabled | Cashfree server credentials |
+| `CASHFREE_API_VERSION` | No | Cashfree API version; default `2026-01-01` |
+| `CASHFREE_PRODUCTION_COLLECTION_ENABLED` | Production | Explicit live collection gate |
+| `CASHFREE_SETTLEMENT_APPROVED` / `CASHFREE_SETTLEMENT_MODEL` | Production | Approved settlement-policy gate |
+| `CASHFREE_WEBHOOK_TOLERANCE_SECONDS` | No | Webhook timestamp tolerance; default `300` |
+| `RAZORPAY_ENABLED` | No | Optional provider flag; default `false` |
+| `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` / `RAZORPAY_WEBHOOK_SECRET` | When enabled | Razorpay credentials |
+| `PAYMENT_RECONCILIATION_RETRY_MINUTES` | No | Reconciliation retry base; default `15` |
 
 `SUPER_ADMIN_EMAIL`, `SUPER_ADMIN_PASSWORD`, and optional `SUPER_ADMIN_NAME` are read only by the CLI provisioning command. They are not application credentials and no public Super Admin registration route exists.
 
@@ -118,6 +135,9 @@ MongoDB transactions are used for invitation acceptance, last-owner changes, and
 - `npm run test:watch` — Vitest watch mode
 - `npm run admin:create` — offline Super Admin provisioning
 - `npm run db:indexes` — create declared MongoDB indexes
+- `npm run worker:media-cleanup` — process one orphan-media cleanup batch
+- `npm run worker:reservation-expiry` — process one expired-reservation batch
+- `npm run worker:payment-reconciliation` — reconcile provider status and retry webhook processing
 
 The first test run downloads a MongoDB binary into ignored `.cache/`; it does not use the configured application database.
 
@@ -146,3 +166,17 @@ Authenticated shop owners/admins use `/api/v1/tenant/admin/catalog`; public read
 Media endpoints authorize server-owned public IDs, then verify provider metadata before attachment. `MEDIA_PROVIDER=development` accepts base64 test images and validates JPEG/PNG/GIF/WebP magic bytes and the 10 MB limit. `MEDIA_PROVIDER=cloudinary` requires `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET`; credentials and arbitrary client URLs/public IDs are never trusted. Live Cloudinary was not exercised without credentials.
 
 Run retryable orphan cleanup with `npm run worker:media-cleanup`. Tasks use exponential backoff, are idempotent, and refuse to delete media still marked ready. See `../docs/PHASE3_API.md` for endpoints and indexes.
+
+## Phase 4 cart, checkout, orders, and reservations
+
+Authenticated tenant customers use `/api/v1/tenant/customer` for persistent carts, idempotent checkout, order history/detail, and eligible cancellation. Shop owners/admins use `/api/v1/tenant/admin/orders` for bounded listings, details, statistics, notes, validated fulfillment transitions, and safe cancellation.
+
+Checkout recalculates current catalog prices, snapshots order pricing in integer paise, and atomically creates the order, idempotency record, stock reservations, status history, and audit entry. Conditional inventory updates prevent overselling. Cart mutations never reserve stock.
+
+Run a bounded reservation-expiry batch with `npm run worker:reservation-expiry`; schedule it more frequently than the configured reservation lifetime. The worker transactionally releases inventory and is safe to retry. See `../docs/PHASE4_API.md` for endpoints, indexes, state transitions, and the Phase 5 payment boundary.
+
+## Phase 5 payments
+
+Cashfree UPI uses server-created provider orders, raw-body verified webhooks, provider status reconciliation, immutable financial evidence, and transactional inventory finalization. Direct UPI snapshots shop payment details and requires explicit Shop Admin bank-receipt verification. Razorpay is optional and disabled by default.
+
+Production Cashfree collection cannot start unless merchant/settlement approval flags and credentials are explicitly configured. No split, payout, commission deduction, automatic refund, or settlement flow exists. See `../docs/PHASE5_API.md` for endpoints, sandbox setup, webhook security, state machines, and approval blockers.
