@@ -5,6 +5,8 @@ import { asyncHandler } from '../../common/utils/async-handler.js';
 import { env } from '../../config/env.js';
 import { authenticate, requireRole, requireTenantRole } from '../auth/auth.middleware.js';
 import { PaymentVerificationEventModel } from './payment.model.js';
+import { requireStorefrontOperational } from '../shops/storefront-access.middleware.js';
+import { requireGlobalPaymentInitiation } from '../platform-operations/platform-operations.middleware.js';
 import { paymentService } from './payment.service.js';
 import {
   approveManualSchema, initiatePaymentSchema, paymentIdSchema, paymentListSchema,
@@ -19,7 +21,7 @@ customerPaymentRouter.use(authenticate, requireTenantRole('customer'));
 customerPaymentRouter.get('/payments/methods', asyncHandler(async (req, res) => {
   res.json({ success: true, data: await paymentService.methods(req.tenant!.shopId) });
 }));
-customerPaymentRouter.post('/orders/:orderId/payments', asyncHandler(async (req, res) => {
+customerPaymentRouter.post('/orders/:orderId/payments', requireGlobalPaymentInitiation, requireStorefrontOperational, asyncHandler(async (req, res) => {
   const rawKey = req.get('idempotency-key');
   if (!rawKey) throw new AppError(400, 'Idempotency-Key header is required', 'IDEMPOTENCY_KEY_REQUIRED');
   const { method } = initiatePaymentSchema.parse(req.body);

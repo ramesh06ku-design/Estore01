@@ -11,6 +11,14 @@ All modules will live in `backend/src/modules/<name>/` as required, typically wi
 - categories, products, inventory, media, reviews, carts, wishlists, coupons, checkout, orders
 - Atomic stock reservation and expiry, immutable order line-item snapshots, single-shop checkout, integer minor currency units.
 - Implemented Phase 4 modules: `carts` for persistent repriced carts and `orders` for idempotent checkout, order snapshots, lifecycle history, reservations, expiry, and Shop Admin management.
+- Phase 6 Milestone 1 adds tenant shipping settings, non-overlapping pincode zones, deterministic cart quotes, optional store pickup configuration, and immutable checkout shipping snapshots. Carrier integrations remain separate.
+- Phase 6 Milestone 2 adds transactional partial shipment allocation, manual delivery/store-pickup lifecycles, immutable tracking, order aggregation, and a disabled-by-default Shiprocket adapter with authenticated webhooks and reconciliation.
+- Phase 6 Milestone 3 adds return policy/eligibility, decisions, reverse shipments, inspections, inventory disposition, and idempotent gateway/manual refunds with reconciliation.
+- Phase 7 Milestone 1 adds read-only tenant dashboard aggregations for financial, sales, inventory, order, payment, fulfillment, and alert views.
+- Phase 7 Milestone 2 adds tenant-scoped customer administration, IST-aware operational reports, and audited customer-facing shop settings without duplicating financial or commerce records.
+- Phase 7 Milestone 3 closes audited storefront-boundary, catalog-audit, branding-reference, settings-patch, report-pagination, and report-index gaps. No new business domain is introduced.
+- Phase 8 Milestone 1 adds Super Admin platform dashboards, enriched shop oversight, lifecycle enforcement, Shop Admin access control and suspension-safe customer obligations. Milestone 2 adds the fail-closed subscription and platform-billing foundation.
+- Phase 8 Milestone 3 adds global operational controls, safe platform audit queries, tenant-scoped support and evidence-based provider/queue visibility. Shop deletion remains design-only.
 
 ## Payments
 - payments/razorpay: approved provider onboarding, secure webhooks, idempotency and reconciliation.
@@ -20,7 +28,7 @@ All modules will live in `backend/src/modules/<name>/` as required, typically wi
 
 ## Finance
 - billing, commissions, ledger, settlements, banking, subscriptions, plans, entitlements
-- Default proposed 2% commission and ₹30 per eligible active day; separate daily invoicing for direct UPI, no automatic deduction. Effective-dated fee configs, immutable ledger, reconciliation and idempotent daily billing.
+- No default rate or fee is encoded. Explicit effective-dated policies, immutable ledger entries, reconciliation and idempotent assessment are required. Direct UPI customer receipts are never automatically deducted.
 
 ## Operations
 - shipping (Shiprocket/self/hybrid), returns, refunds, taxes, invoices, notifications, analytics, reports, audit, platform-settings, shop-deletion.

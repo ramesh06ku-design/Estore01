@@ -1,4 +1,6 @@
-import { Schema, model, models, type InferSchemaType, type Model } from 'mongoose';
+import mongoose, { Schema, model, type InferSchemaType, type Model } from 'mongoose';
+
+const { models } = mongoose;
 const optionSchema = new Schema({ name: { type: String, required: true }, values: { type: [String], required: true } }, { _id: false });
 const productSchema = new Schema({
   shopId: { type: Schema.Types.ObjectId, required: true, ref: 'Shop' },

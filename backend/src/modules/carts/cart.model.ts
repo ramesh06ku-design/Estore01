@@ -1,4 +1,6 @@
-import { Schema, model, models, type InferSchemaType, type Model } from 'mongoose';
+import mongoose, { Schema, model, type InferSchemaType, type Model } from 'mongoose';
+
+const { models } = mongoose;
 
 const cartLineSchema = new Schema({
   productId: { type: Schema.Types.ObjectId, required: true, ref: 'Product' },

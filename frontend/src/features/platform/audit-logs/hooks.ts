@@ -1,0 +1,3 @@
+import { keepPreviousData,useQuery } from '@tanstack/react-query';import { queryKeys } from '@/services/api/query-keys';import { useAuth } from '@/services/auth/auth-provider';import { getAuditEvent,getAuditEvents } from './api';import type { AuditFilters } from './types';
+export function useAuditEvents(filters:AuditFilters,cursor?:string){const{authorizedRequest}=useAuth();return useQuery({queryKey:queryKeys.platformAudit.directory(filters,cursor),queryFn:()=>getAuditEvents(authorizedRequest,filters,cursor),placeholderData:keepPreviousData})}
+export function useAuditEvent(id:string){const{authorizedRequest}=useAuth();return useQuery({queryKey:queryKeys.platformAudit.detail(id),queryFn:()=>getAuditEvent(authorizedRequest,id),enabled:Boolean(id)})}

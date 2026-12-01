@@ -54,6 +54,8 @@ Phase 5 supports three separate payment methods: automatic `cashfree_upi`, manua
 
 Only trusted successful verification can change an order payment status to `paid`. Fulfillment status remains independent.
 
+Milestone 3 refunds append records linked to the successful attempt and never alter original `paymenttransactions`. Cashfree/Razorpay completion requires final provider success; Direct UPI requires evidence and an identified verifier. Partial refunds do not mark the entire order refunded. See `PHASE6_RETURNS_REFUNDS_API.md`.
+
 ## Cashfree contract
 
 The adapter implements Cashfree Payments API `2026-01-01`:

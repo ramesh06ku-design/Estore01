@@ -22,6 +22,7 @@ import type { ApproveManualInput, PaymentSettingsInput, ProofSubmissionInput } f
 interface PaymentProviders { cashfree: GatewayProvider; razorpay: GatewayProvider }
 const digest = (value: string | Buffer) => createHash('sha256').update(value).digest('hex');
 const duplicateKey = (error: unknown) => typeof error === 'object' && error !== null && 'code' in error && error.code === 11000;
+const duplicateIndex = (error: unknown, indexName: string) => typeof error === 'object' && error !== null && 'message' in error && typeof error.message === 'string' && error.message.includes(indexName);
 const attemptProvider = (method: 'cashfree_upi' | 'direct_upi' | 'razorpay') => method === 'cashfree_upi' ? 'cashfree' : method;
 const providerReference = (attemptId: Types.ObjectId) => `estore_${attemptId.toString()}`;
 function providerIdempotencyKey(attemptId: Types.ObjectId): string {
@@ -110,7 +111,7 @@ async function applySuccessfulPayment(input: {
     });
     return outcome;
   } catch (error) {
-    if (duplicateKey(error)) return 'duplicate';
+    if (duplicateKey(error) && !duplicateIndex(error, 'unique_successful_direct_upi_reference')) return 'duplicate';
     throw error;
   } finally { await session.endSession(); }
 }
@@ -278,12 +279,19 @@ export function createPaymentService(providers: PaymentProviders = { cashfree: c
         throw new AppError(409, 'UTR requires duplicate-reference investigation', 'DUPLICATE_PAYMENT_REFERENCE');
       }
       const verifiedAt = new Date();
-      await applySuccessfulPayment({
-        attemptId: attempt.id, providerPaymentId: `manual:${attempt.id}`, amountPaise: input.verifiedAmountPaise,
-        currency: 'INR', source: 'direct_upi_admin', evidenceHash: digest(`${attempt.manualUtr ?? ''}:${input.notes}`),
-        occurredAt: verifiedAt, actor, audit,
-        manualEvidence: { verifiedAmountPaise: input.verifiedAmountPaise, verifiedRecipient: input.verifiedRecipient, verifierId: actor.subject, verifiedAt, notes: input.notes },
-      });
+      try {
+        await applySuccessfulPayment({
+          attemptId: attempt.id, providerPaymentId: `manual:${attempt.id}`, amountPaise: input.verifiedAmountPaise,
+          currency: 'INR', source: 'direct_upi_admin', evidenceHash: digest(`${attempt.manualUtr ?? ''}:${input.notes}`),
+          occurredAt: verifiedAt, actor, audit,
+          manualEvidence: { verifiedAmountPaise: input.verifiedAmountPaise, verifiedRecipient: input.verifiedRecipient, verifierId: actor.subject, verifiedAt, notes: input.notes },
+        });
+      } catch (error: unknown) {
+        if (!attempt.manualUtr || !duplicateKey(error)) throw error;
+        await PaymentAttemptModel.updateOne({ _id: attempt._id, status: 'requires_review' }, { $set: { status: 'manual_resolution' } });
+        await createException({ shopId, orderId: String(attempt.orderId), attemptId: attempt.id, type: 'duplicate_manual_reference', details: { utr: attempt.manualUtr } });
+        throw new AppError(409, 'UTR requires duplicate-reference investigation', 'DUPLICATE_PAYMENT_REFERENCE');
+      }
       return PaymentAttemptModel.findById(attempt.id);
     },
     async reject(shopId: string, attemptId: string, notes: string, actor: AuthPrincipal, audit: AuditContext) {

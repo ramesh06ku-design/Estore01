@@ -7,6 +7,8 @@ import type { AuthPrincipal } from '../auth/auth.types.js';
 import { CartModel } from '../carts/cart.model.js';
 import { InventoryItemModel, InventoryMovementModel } from '../inventory/inventory.model.js';
 import { ProductModel, ProductVariantModel } from '../products/product.model.js';
+import { calculateShippingQuote } from '../shipping/shipping.service.js';
+import { ShipmentModel } from '../shipments/shipment.model.js';
 import {
   IdempotencyRecordModel, OrderModel, OrderReservationModel, OrderStatusHistoryModel,
   type Order,
@@ -14,7 +16,7 @@ import {
 import type { CheckoutInput, OrderListInput } from './order.validation.js';
 
 function hashRequest(input: CheckoutInput): string {
-  return createHash('sha256').update(JSON.stringify(input)).digest('hex');
+  return createHash('sha256').update(JSON.stringify({ ...input, shippingMethod: input.shippingMethod ?? 'delivery' })).digest('hex');
 }
 function orderNumber(): string {
   const date = new Date().toISOString().slice(0, 10).replaceAll('-', '');
@@ -128,11 +130,27 @@ export const orderService = {
           }], { session });
         }
         const subtotalPaise = safeAdd(...snapshots.map((line) => Number(line.lineTotalPaise)));
-        const totalPaise = safeAdd(subtotalPaise, env.CHECKOUT_SHIPPING_PAISE);
+        const shippingQuote = await calculateShippingQuote(shopId, subtotalPaise, input.deliveryAddress.postalCode, session);
+        const selectedMethod = input.shippingMethod ?? 'delivery';
+        const selectedShipping = shippingQuote.methods.find((method) => method.method === selectedMethod);
+        if (!selectedShipping) {
+          if (shippingQuote.unserviceableReason) {
+            throw new AppError(409, shippingQuote.unserviceableReason.message, shippingQuote.unserviceableReason.code, shippingQuote.unserviceableReason);
+          }
+          throw new AppError(409, 'The selected shipping method is not available', 'SHIPPING_METHOD_UNAVAILABLE');
+        }
+        const totalPaise = safeAdd(subtotalPaise, selectedShipping.chargePaise);
         const created = await OrderModel.create([{
           _id: orderId, shopId, customerId, orderNumber: orderNumber(), paymentMethod: input.paymentMethod,
           deliveryAddress: input.deliveryAddress, lines: snapshots, subtotalPaise,
-          shippingPaise: env.CHECKOUT_SHIPPING_PAISE, discountPaise: 0, taxPaise: 0, totalPaise,
+          shippingSnapshot: {
+            ...selectedShipping,
+            pincode: shippingQuote.pincode,
+            settingsId: shippingQuote.configuration.settingsId ?? undefined,
+            configurationRevision: shippingQuote.configuration.revision,
+            settingsUpdatedAt: shippingQuote.configuration.updatedAt ?? undefined,
+          },
+          shippingPaise: selectedShipping.chargePaise, discountPaise: 0, taxPaise: 0, totalPaise,
           reservationExpiresAt,
         }], { session });
         order = created[0]!;
@@ -204,9 +222,20 @@ export const orderService = {
         if (!order) throw new AppError(404, 'Order not found', 'ORDER_NOT_FOUND');
         if (!allowed[order.status]?.includes(target)) throw new AppError(409, 'Invalid order state transition', 'INVALID_ORDER_TRANSITION');
         if (target === 'cancelled') {
+          if (await ShipmentModel.exists({ shopId, orderId, direction: { $ne: 'reverse' } }).session(session)) {
+            throw new AppError(409, 'Orders with shipments require explicit return or fulfillment resolution', 'SHIPMENT_CANCELLATION_REQUIRES_RESOLUTION');
+          }
           await releaseReservations(order, target, actor, audit, session, note);
           result = order;
           return;
+        }
+        if (target === 'delivered') {
+          const shipments = await ShipmentModel.find({ shopId, orderId, direction: { $ne: 'reverse' }, status: { $in: ['delivered', 'picked_up'] } }).session(session).lean();
+          const completed = new Map<string, number>();
+          for (const shipment of shipments) for (const item of shipment.items) completed.set(String(item.orderLineId), (completed.get(String(item.orderLineId)) ?? 0) + item.quantity);
+          if (!order.lines.every((line) => (completed.get(String(line._id)) ?? 0) >= line.quantity)) {
+            throw new AppError(409, 'All fulfillable quantities must be completed before delivery', 'SHIPMENT_FULFILLMENT_INCOMPLETE');
+          }
         }
         const fromStatus = order.status;
         order.status = target;

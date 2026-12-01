@@ -18,6 +18,12 @@ import { SkuClaimModel } from '../modules/products/sku-claim.model.js';
 import { CartModel } from '../modules/carts/cart.model.js';
 import { IdempotencyRecordModel, OrderModel, OrderReservationModel, OrderStatusHistoryModel } from '../modules/orders/order.model.js';
 import { PaymentAttemptModel, PaymentTransactionModel, PaymentVerificationEventModel, ProviderWebhookEventModel, ReconciliationExceptionModel, ShopPaymentSettingsModel } from '../modules/payments/payment.model.js';
+import { ShippingZoneModel, ShopShippingSettingsModel } from '../modules/shipping/shipping.model.js';
+import { CarrierWebhookEventModel, ShipmentModel, ShipmentTrackingEventModel, ShopFulfillmentSettingsModel } from '../modules/shipments/shipment.model.js';
+import { ReturnInspectionEventModel, ReturnItemModel, ReturnRequestModel, ShopReturnSettingsModel } from '../modules/returns/return.model.js';
+import { RefundReconciliationExceptionModel, RefundRequestModel, RefundTransactionModel, RefundVerificationEventModel } from '../modules/refunds/refund.model.js';
+import { BillingInvoiceModel, BillingLedgerEntryModel, CommissionAssessmentModel, CommissionPolicyModel, DailyFeeAssessmentModel, DailyFeePolicyModel, PlanVersionModel, PlatformBillingPaymentModel, ShopSubscriptionModel } from '../modules/billing/billing.model.js';
+import { PlatformSettingsModel, SupportMessageModel, SupportTicketModel } from '../modules/platform-operations/platform-operations.model.js';
 
 async function run(): Promise<void> {
   await connectDatabase();
@@ -36,6 +42,13 @@ async function run(): Promise<void> {
     OrderStatusHistoryModel.createIndexes(), IdempotencyRecordModel.createIndexes(),
     ShopPaymentSettingsModel.createIndexes(), PaymentAttemptModel.createIndexes(), PaymentTransactionModel.createIndexes(),
     PaymentVerificationEventModel.createIndexes(), ProviderWebhookEventModel.createIndexes(), ReconciliationExceptionModel.createIndexes(),
+    ShopShippingSettingsModel.createIndexes(), ShippingZoneModel.createIndexes(),
+    ShipmentModel.createIndexes(), ShipmentTrackingEventModel.createIndexes(), CarrierWebhookEventModel.createIndexes(), ShopFulfillmentSettingsModel.createIndexes(),
+    ReturnRequestModel.createIndexes(), ReturnItemModel.createIndexes(), ReturnInspectionEventModel.createIndexes(), ShopReturnSettingsModel.createIndexes(),
+    RefundRequestModel.createIndexes(), RefundTransactionModel.createIndexes(), RefundVerificationEventModel.createIndexes(), RefundReconciliationExceptionModel.createIndexes(),
+    PlanVersionModel.createIndexes(), ShopSubscriptionModel.createIndexes(), DailyFeePolicyModel.createIndexes(), CommissionPolicyModel.createIndexes(),
+    BillingLedgerEntryModel.createIndexes(), DailyFeeAssessmentModel.createIndexes(), CommissionAssessmentModel.createIndexes(), BillingInvoiceModel.createIndexes(), PlatformBillingPaymentModel.createIndexes(),
+    PlatformSettingsModel.createIndexes(), SupportTicketModel.createIndexes(), SupportMessageModel.createIndexes(),
   ]);
   logger.info('Database indexes created');
 }

@@ -1,0 +1,5 @@
+import { describe, expect, it } from 'vitest'; import { balanceLabel, signedLedgerAmount } from '@/features/platform/billing/format'; import { confirmPaymentSchema } from '@/features/platform/billing/validation';
+describe('platform billing financial presentation and validation', () => {
+ it('labels account balance without presenting credits as negative revenue', () => { expect(balanceLabel(100)).toBe('Outstanding'); expect(balanceLabel(-100)).toBe('Credit'); expect(balanceLabel(0)).toBe('Settled'); expect(signedLedgerAmount('credit', 1250)).toContain('−'); expect(signedLedgerAmount('debit', 1250)).toContain('+'); });
+ it('accepts evidence-backed exact-decimal input and rejects malformed values', () => { expect(confirmPaymentSchema.safeParse({ method: 'manual_upi', reference: 'UTR-123', amountRupees: '123.45', evidenceNote: 'Verified against bank statement' }).success).toBe(true); expect(confirmPaymentSchema.safeParse({ method: 'manual_upi', reference: 'x', amountRupees: '1.999', evidenceNote: 'no' }).success).toBe(false); });
+});

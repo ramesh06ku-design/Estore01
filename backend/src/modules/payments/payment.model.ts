@@ -1,4 +1,6 @@
-import { Schema, model, models, type InferSchemaType, type Model } from 'mongoose';
+import mongoose, { Schema, model, type InferSchemaType, type Model } from 'mongoose';
+
+const { models } = mongoose;
 
 export const paymentMethods = ['cashfree_upi', 'direct_upi', 'razorpay'] as const;
 export const paymentAttemptStatuses = ['initiating', 'pending', 'requires_review', 'succeeded', 'failed', 'rejected', 'manual_resolution'] as const;
@@ -49,6 +51,7 @@ attemptSchema.index({ provider: 1, providerOrderId: 1 }, { unique: true, partial
 attemptSchema.index({ provider: 1, providerPaymentId: 1 }, { unique: true, partialFilterExpression: { providerPaymentId: { $type: 'string' } }, name: 'unique_provider_payment_reference' });
 attemptSchema.index({ shopId: 1, method: 1, status: 1, createdAt: -1 }, { name: 'payment_attempt_admin_queue' });
 attemptSchema.index({ shopId: 1, manualUtr: 1 }, { sparse: true, name: 'direct_upi_reference_investigation' });
+attemptSchema.index({ shopId: 1, manualUtr: 1, status: 1 }, { unique: true, partialFilterExpression: { manualUtr: { $type: 'string' }, status: 'succeeded' }, name: 'unique_successful_direct_upi_reference' });
 
 const transactionSchema = new Schema({
   shopId: { type: Schema.Types.ObjectId, required: true, ref: 'Shop' },
@@ -64,6 +67,9 @@ const transactionSchema = new Schema({
 }, { timestamps: { createdAt: true, updatedAt: false }, strict: 'throw' });
 transactionSchema.index({ provider: 1, providerTransactionId: 1, type: 1 }, { unique: true, name: 'unique_financial_transaction' });
 transactionSchema.index({ shopId: 1, createdAt: -1, _id: -1 }, { name: 'payment_transactions_by_shop' });
+transactionSchema.index({ shopId: 1, type: 1, occurredAt: 1, orderId: 1 }, { name: 'dashboard_verified_payments' });
+transactionSchema.index({ shopId: 1, occurredAt: -1, _id: -1 }, { name: 'payment_transaction_reports' });
+transactionSchema.index({ type: 1, occurredAt: 1, orderId: 1 }, { name: 'platform_verified_payments' });
 
 const verificationSchema = new Schema({
   shopId: { type: Schema.Types.ObjectId, ref: 'Shop' },

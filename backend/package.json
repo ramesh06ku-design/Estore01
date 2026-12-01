@@ -18,7 +18,12 @@
     "db:indexes": "tsx src/scripts/create-indexes.ts",
     "worker:media-cleanup": "tsx src/scripts/run-media-cleanup.ts",
     "worker:reservation-expiry": "tsx src/scripts/run-reservation-expiry.ts",
-    "worker:payment-reconciliation": "tsx src/scripts/run-payment-reconciliation.ts"
+    "worker:payment-reconciliation": "tsx src/scripts/run-payment-reconciliation.ts",
+    "worker:shipment-reconciliation": "tsx src/scripts/run-shipment-reconciliation.ts",
+    "worker:refund-reconciliation": "tsx src/scripts/run-refund-reconciliation.ts",
+    "worker:subscription-transitions": "tsx src/scripts/run-subscription-transitions.ts",
+    "worker:daily-fees": "tsx src/scripts/run-daily-fees.ts",
+    "worker:commission-assessment": "tsx src/scripts/run-commission-assessment.ts"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

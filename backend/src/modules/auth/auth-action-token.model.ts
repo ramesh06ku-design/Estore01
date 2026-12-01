@@ -1,4 +1,6 @@
-import { Schema, model, models, type InferSchemaType, type Model } from 'mongoose';
+import mongoose, { Schema, model, type InferSchemaType, type Model } from 'mongoose';
+
+const { models } = mongoose;
 
 const authActionTokenSchema = new Schema({
   purpose: { type: String, enum: ['password_reset', 'email_verification'], required: true },

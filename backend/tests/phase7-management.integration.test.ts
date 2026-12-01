@@ -1,0 +1,67 @@
+import request from 'supertest';
+import { Types } from 'mongoose';
+import { describe, expect, it } from 'vitest';
+import { app } from '../src/app.js';
+import { AuditEventModel } from '../src/modules/audit/audit.model.js';
+import { AuthSessionModel } from '../src/modules/auth/auth-session.model.js';
+import { hashPassword } from '../src/modules/auth/password.js';
+import { createAuthSession } from '../src/modules/auth/session.service.js';
+import { ShopMemberModel } from '../src/modules/auth/shop-member.model.js';
+import { CustomerModel } from '../src/modules/customers/customer.model.js';
+import { MediaAssetModel } from '../src/modules/media/media.model.js';
+import { OrderModel } from '../src/modules/orders/order.model.js';
+import { PaymentAttemptModel, PaymentTransactionModel, ShopPaymentSettingsModel } from '../src/modules/payments/payment.model.js';
+import { RefundRequestModel, RefundTransactionModel } from '../src/modules/refunds/refund.model.js';
+import { ReturnRequestModel } from '../src/modules/returns/return.model.js';
+import { ShopModel } from '../src/modules/shops/shop.model.js';
+
+let sequence = 0;
+const address = { recipientName: 'Managed Buyer', phone: '9876543210', line1: '7 Safe Street', city: 'Mumbai', state: 'Maharashtra', postalCode: '400001', countryCode: 'IN' };
+async function fixture() { sequence += 1; const shop = await ShopModel.create({ name: `Managed ${sequence}`, slug: `managed-${sequence}`, status: 'active', planCode: 'free' }); const customer = await CustomerModel.create({ shopId: shop._id, emailNormalized: `buyer-${sequence}@example.com`, passwordHash: await hashPassword('CustomerPassword123!'), displayName: `Buyer ${sequence}` }); return { shop, customer }; }
+async function ownerToken(shopId: Types.ObjectId, slug: string) { await ShopMemberModel.create({ shopId, emailNormalized: `owner@${slug}.test`, passwordHash: await hashPassword('StrongPassword123!'), displayName: 'Owner', role: 'shop_owner' }); const response = await request(app).post('/api/v1/tenant/auth/shop-admin/login').set('host', `${slug}.localhost`).send({ email: `owner@${slug}.test`, password: 'StrongPassword123!' }); return String(response.body.data.accessToken); }
+async function orderFor(shopId: Types.ObjectId, customerId: Types.ObjectId, status = 'delivered', createdAt = new Date()) { const productId = new Types.ObjectId(); const inventoryItemId = new Types.ObjectId(); return OrderModel.create({ shopId, customerId, orderNumber: `MAN-${new Types.ObjectId()}`, status, paymentStatus: status === 'pending_payment' ? 'unpaid' : 'paid', fulfillmentStatus: status === 'delivered' ? 'delivered' : 'unfulfilled', paymentMethod: 'cashfree_upi', deliveryAddress: address, lines: [{ productId, inventoryItemId, name: 'Historical item', sku: 'HISTORY', quantity: 2, unitPricePaise: 500, lineTotalPaise: 1000 }], subtotalPaise: 1000, shippingPaise: 0, discountPaise: 0, taxPaise: 0, totalPaise: 1000, reservationExpiresAt: new Date(Date.now() + 60_000), createdAt, updatedAt: createdAt }); }
+
+describe('Phase 7 shop admin management, reports and settings', () => {
+  it('lists, searches and profiles customers using safe tenant-owned historical data', async () => {
+    const first = await fixture(); const foreign = await fixture(); const token = await ownerToken(first.shop._id, first.shop.slug); const order = await orderFor(first.shop._id, first.customer._id); await CustomerModel.create({ shopId: first.shop._id, emailNormalized: `another-${sequence}@example.com`, passwordHash: 'unused', displayName: 'Buyer Another' });
+    const attempt = await PaymentAttemptModel.create({ shopId: first.shop._id, customerId: first.customer._id, orderId: order._id, method: 'cashfree_upi', provider: 'cashfree', status: 'succeeded', amountPaise: 1000, currency: 'INR', idempotencyKey: `managed-${sequence}` });
+    await PaymentTransactionModel.create({ shopId: first.shop._id, orderId: order._id, attemptId: attempt._id, provider: 'cashfree', providerTransactionId: `managed-${sequence}`, type: 'payment_success', amountPaise: 1000, currency: 'INR', evidenceHash: 'verified', occurredAt: new Date() });
+    const returnRequest = await ReturnRequestModel.create({ shopId: first.shop._id, orderId: order._id, customerId: first.customer._id, status: 'refunded', refundStatus: 'succeeded', reason: 'Damaged', requestHash: `managed-return-${sequence}`.padEnd(64, '0').slice(0, 64), policyRevision: 1, returnDeadlineAt: new Date(Date.now() + 86_400_000) });
+    const refundRequest = await RefundRequestModel.create({ shopId: first.shop._id, orderId: order._id, returnRequestId: returnRequest._id, customerId: first.customer._id, paymentAttemptId: attempt._id, provider: 'cashfree', status: 'succeeded', amountPaise: 200, idempotencyKey: `managed-refund-${sequence}` });
+    await RefundTransactionModel.create({ shopId: first.shop._id, orderId: order._id, refundRequestId: refundRequest._id, provider: 'cashfree', providerTransactionId: `managed-refund-${sequence}`, type: 'provider_succeeded', amountPaise: 200, currency: 'INR', evidenceHash: 'refund', occurredAt: new Date() });
+    const base = request(app).get('/api/v1/tenant/admin/customers?search=Buyer&limit=1&sort=name_asc').set('host', `${first.shop.slug}.localhost`).set('authorization', `Bearer ${token}`); const list = await base;
+    expect(list.status).toBe(200); expect(list.body.data.items).toHaveLength(1); expect(list.body.data.nextCursor).toBeTruthy(); expect(JSON.stringify(list.body)).not.toContain('passwordHash');
+    const next = await request(app).get(`/api/v1/tenant/admin/customers?search=Buyer&limit=1&sort=name_asc&cursor=${list.body.data.nextCursor}`).set('host', `${first.shop.slug}.localhost`).set('authorization', `Bearer ${token}`); expect(next.status).toBe(200); expect(next.body.data.items).toHaveLength(1);
+    const profile = await request(app).get(`/api/v1/tenant/admin/customers/${first.customer.id}`).set('host', `${first.shop.slug}.localhost`).set('authorization', `Bearer ${token}`);
+    expect(profile.status).toBe(200); expect(profile.body.data.statistics).toMatchObject({ totalOrders: 1, verifiedCollectedPaise: 1000, successfulRefundsPaise: 200, netCollectedPaise: 800 }); expect(profile.body.data.addresses[0]).toMatchObject({ line1: '7 Safe Street' });
+    const orders = await request(app).get(`/api/v1/tenant/admin/customers/${first.customer.id}/orders`).set('host', `${first.shop.slug}.localhost`).set('authorization', `Bearer ${token}`); expect(orders.status).toBe(200); expect(orders.body.data.items[0]).toMatchObject({ orderNumber: order.orderNumber, totalPaise: 1000 });
+    const returns = await request(app).get(`/api/v1/tenant/admin/customers/${first.customer.id}/returns`).set('host', `${first.shop.slug}.localhost`).set('authorization', `Bearer ${token}`); expect(returns.status).toBe(200); expect(returns.body.data.items[0].refunds[0]).toMatchObject({ amountPaise: 200, status: 'succeeded' });
+    expect((await request(app).get(`/api/v1/tenant/admin/customers/${foreign.customer.id}`).set('host', `${first.shop.slug}.localhost`).set('authorization', `Bearer ${token}`)).status).toBe(404);
+  });
+
+  it('safely disables customers, blocks active-order deactivation, revokes sessions and audits changes', async () => {
+    const { shop, customer } = await fixture(); const token = await ownerToken(shop._id, shop.slug); const active = await orderFor(shop._id, customer._id, 'confirmed');
+    let response = await request(app).patch(`/api/v1/tenant/admin/customers/${customer.id}/status`).set('host', `${shop.slug}.localhost`).set('authorization', `Bearer ${token}`).send({ status: 'disabled', reason: 'Fraud review' }); expect(response.status).toBe(409);
+    await OrderModel.updateOne({ _id: active._id }, { $set: { status: 'delivered', fulfillmentStatus: 'delivered' } }); const customerSession = await createAuthSession({ domain: 'customer', subjectId: customer.id, shopId: shop.id, role: 'customer' }); expect(customerSession.accessToken).toBeTruthy();
+    response = await request(app).patch(`/api/v1/tenant/admin/customers/${customer.id}/status`).set('host', `${shop.slug}.localhost`).set('authorization', `Bearer ${token}`).send({ status: 'disabled', reason: 'Fraud review' }); expect(response.status).toBe(200); expect(response.body.data.status).toBe('disabled');
+    expect(await AuthSessionModel.countDocuments({ subjectId: customer._id, revokedAt: { $exists: true } })).toBe(1); expect(await AuditEventModel.countDocuments({ shopId: shop._id, action: 'customer.disabled' })).toBe(1);
+  });
+
+  it('provides bounded tenant-isolated reports with immutable financial records and IST boundaries', async () => {
+    const first = await fixture(); const second = await fixture(); const token = await ownerToken(first.shop._id, first.shop.slug); const before = await orderFor(first.shop._id, first.customer._id, 'delivered', new Date('2026-01-01T18:29:59.000Z')); const inside = await orderFor(first.shop._id, first.customer._id, 'delivered', new Date('2026-01-01T18:30:00.000Z')); await orderFor(second.shop._id, second.customer._id, 'delivered', new Date('2026-01-01T18:30:00.000Z'));
+    const attempt = await PaymentAttemptModel.create({ shopId: first.shop._id, customerId: first.customer._id, orderId: inside._id, method: 'cashfree_upi', provider: 'cashfree', status: 'succeeded', amountPaise: 1000, currency: 'INR', idempotencyKey: `report-${sequence}` }); await PaymentTransactionModel.create({ shopId: first.shop._id, orderId: inside._id, attemptId: attempt._id, provider: 'cashfree', providerTransactionId: `report-${sequence}`, type: 'payment_success', amountPaise: 1000, currency: 'INR', evidenceHash: 'immutable', occurredAt: new Date('2026-01-01T18:30:00.000Z') }); expect(before).toBeTruthy();
+    const orders = await request(app).get('/api/v1/tenant/admin/reports/orders?from=2026-01-02&to=2026-01-02&limit=10').set('host', `${first.shop.slug}.localhost`).set('authorization', `Bearer ${token}`); expect(orders.status).toBe(200); expect(orders.body.data.items).toHaveLength(1);
+    const payments = await request(app).get('/api/v1/tenant/admin/reports/payments?from=2026-01-02&to=2026-01-02&type=payment_success').set('host', `${first.shop.slug}.localhost`).set('authorization', `Bearer ${token}`); expect(payments.status).toBe(200); expect(payments.body.data.items[0]).toMatchObject({ amountPaise: 1000, type: 'payment_success' });
+    expect((await request(app).get('/api/v1/tenant/admin/reports/orders?limit=101').set('host', `${first.shop.slug}.localhost`).set('authorization', `Bearer ${token}`)).status).toBe(400);
+  });
+
+  it('updates only allowed settings, validates tenant media, hides credentials and enforces maintenance mode', async () => {
+    const first = await fixture(); const second = await fixture(); const token = await ownerToken(first.shop._id, first.shop.slug); const asset = await MediaAssetModel.create({ shopId: first.shop._id, resourceType: 'category', resourceId: new Types.ObjectId(), provider: 'development', providerPublicId: `settings-${sequence}`, status: 'ready', mimeType: 'image/png', bytes: 50, deliveryUrl: 'https://example.test/logo.png' }); const foreign = await MediaAssetModel.create({ shopId: second.shop._id, resourceType: 'category', resourceId: new Types.ObjectId(), provider: 'development', providerPublicId: `settings-foreign-${sequence}`, status: 'ready' }); await ShopPaymentSettingsModel.create({ shopId: first.shop._id, directUpiEnabled: true, directUpiId: 'secret@upi', directUpiPayeeName: 'Store', cashfreeUpiEnabled: true });
+    const endpoint = '/api/v1/tenant/admin/settings'; expect((await request(app).get(endpoint).set('host', `${first.shop.slug}.localhost`)).status).toBe(401); expect((await request(app).patch(endpoint).set('host', `${first.shop.slug}.localhost`).set('authorization', `Bearer ${token}`).send({ logoMediaId: foreign.id })).status).toBe(409);
+    const updated = await request(app).patch(endpoint).set('host', `${first.shop.slug}.localhost`).set('authorization', `Bearer ${token}`).send({ name: 'Updated Store', logoMediaId: asset.id, maintenanceMode: true, maintenanceMessage: 'Back shortly', currency: 'INR', timezone: 'Asia/Kolkata' }); expect(updated.status).toBe(200); expect(updated.body.data.shop).toMatchObject({ name: 'Updated Store', maintenanceMode: true }); expect(JSON.stringify(updated.body)).not.toContain('secret@upi'); expect(JSON.stringify(updated.body)).not.toContain('planCode');
+    const storefront = await request(app).get('/api/v1/tenant/storefront/products').set('host', `${first.shop.slug}.localhost`); expect(storefront.status).toBe(503); expect(storefront.body.error.code).toBe('STOREFRONT_MAINTENANCE');
+    expect((await request(app).patch(endpoint).set('host', `${first.shop.slug}.localhost`).set('authorization', `Bearer ${token}`).send({ planCode: 'premium' })).status).toBe(400); expect((await ShopModel.findById(first.shop._id).lean())?.planCode).toBe('free');
+  });
+
+  it('rejects unauthenticated and cross-tenant administration', async () => { const first = await fixture(); const second = await fixture(); const token = await ownerToken(first.shop._id, first.shop.slug); expect((await request(app).get('/api/v1/tenant/admin/customers').set('host', `${first.shop.slug}.localhost`)).status).toBe(401); expect((await request(app).get('/api/v1/tenant/admin/reports/orders').set('host', `${second.shop.slug}.localhost`).set('authorization', `Bearer ${token}`)).status).toBe(403); });
+});

@@ -6,7 +6,8 @@ import { AppError } from './common/errors/app-error.js';
 import { errorHandler } from './common/middleware/error-handler.js';
 import { notFound } from './common/middleware/not-found.js';
 import { requestContext } from './common/middleware/request-context.js';
-import { corsOrigins, env } from './config/env.js';
+import { env } from './config/env.js';
+import { isCorsOriginAllowed } from './config/cors.js';
 import apiRouter from './routes/index.js';
 
 export const app = express();
@@ -17,7 +18,7 @@ app.use(requestContext);
 app.use(helmet());
 app.use(cors({
   origin(origin, callback) {
-    if (!origin || corsOrigins.includes(origin)) callback(null, true);
+    if (isCorsOriginAllowed(origin)) callback(null, true);
     else callback(new AppError(403, 'Origin is not allowed', 'CORS_ORIGIN_DENIED'));
   },
   credentials: false,

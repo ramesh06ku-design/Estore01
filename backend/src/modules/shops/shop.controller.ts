@@ -1,6 +1,8 @@
 import type { Request, Response } from 'express';
-import { createShopSchema, listShopsQuerySchema, optionalShopStatusReasonSchema, shopStatusReasonSchema } from './shop.validation.js';
+import { createShopSchema, optionalShopStatusReasonSchema, shopStatusReasonSchema } from './shop.validation.js';
 import { shopService } from './shop.service.js';
+import { platformAdminService } from '../platform-admin/platform-admin.service.js';
+import { platformShopListSchema } from '../platform-admin/platform-admin.validation.js';
 
 export async function createShop(req: Request, res: Response): Promise<void> {
   const input = createShopSchema.parse(req.body);
@@ -9,13 +11,13 @@ export async function createShop(req: Request, res: Response): Promise<void> {
 }
 
 export async function getShopBySlug(req: Request, res: Response): Promise<void> {
-  const result = await shopService.getByIdentifier(req.params.identifier ?? '');
+  const result = await platformAdminService.detail(req.params.identifier ?? '');
   res.json({ success: true, data: result });
 }
 
 export async function listShops(req: Request, res: Response): Promise<void> {
-  const query = listShopsQuerySchema.parse(req.query);
-  const result = await shopService.list(query);
+  const query = platformShopListSchema.parse(req.query);
+  const result = await platformAdminService.shops(query);
   res.json({ success: true, data: result });
 }
 

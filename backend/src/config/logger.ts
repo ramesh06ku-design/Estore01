@@ -17,6 +17,8 @@ export const logger = pino({
       '*.apiSecret',
       '*.clientSecret',
       '*.webhookSecret',
+      '*.webhookToken',
+      '*.shiprocketPassword',
       'req.headers.x-client-secret',
       'headers.x-client-secret',
       'req.headers.x-api-key',

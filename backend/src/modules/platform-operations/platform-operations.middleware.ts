@@ -1,0 +1,9 @@
+import type { RequestHandler } from 'express';
+import { AppError } from '../../common/errors/app-error.js';
+import { asyncHandler } from '../../common/utils/async-handler.js';
+import { getPlatformSettings } from './platform-operations.service.js';
+
+export const requireGlobalStorefrontOperational: RequestHandler = asyncHandler(async (_req, _res, next) => { const value = await getPlatformSettings(); if (value?.maintenanceMode) throw new AppError(503, value.maintenanceMessage || 'Platform maintenance is in progress', 'PLATFORM_MAINTENANCE'); if (value?.publicStorefrontEnabled === false) throw new AppError(503, 'Public storefronts are temporarily unavailable', 'PLATFORM_STOREFRONTS_PAUSED'); next(); });
+export const requireGlobalCommerceOperational: RequestHandler = asyncHandler(async (_req, _res, next) => { const value = await getPlatformSettings(); if (value?.maintenanceMode) throw new AppError(503, value.maintenanceMessage || 'Platform maintenance is in progress', 'PLATFORM_MAINTENANCE'); if (value?.checkoutEnabled === false) throw new AppError(503, 'New checkout activity is temporarily paused', 'PLATFORM_CHECKOUT_PAUSED'); next(); });
+export const requireGlobalPaymentInitiation: RequestHandler = asyncHandler(async (_req, _res, next) => { const value = await getPlatformSettings(); if (value?.maintenanceMode) throw new AppError(503, value.maintenanceMessage || 'Platform maintenance is in progress', 'PLATFORM_MAINTENANCE'); if (value?.paymentInitiationEnabled === false) throw new AppError(503, 'New payment initiation is temporarily paused', 'PLATFORM_PAYMENTS_PAUSED'); next(); });
+export const requireShopRegistrationEnabled: RequestHandler = asyncHandler(async (_req, _res, next) => { const value = await getPlatformSettings(); if (value?.shopRegistrationEnabled === false) throw new AppError(503, 'New shop onboarding is temporarily paused', 'SHOP_REGISTRATION_PAUSED'); next(); });

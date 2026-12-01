@@ -32,3 +32,7 @@ Phase 3 adds `plans`, `shopusages`, `categories`, `products`, `productvariants`,
 ## Known limitation
 
 Cloudinary code is provider-complete but automated tests use the development provider. A credentialed staging smoke test remains required before production Cloudinary activation.
+
+## Phase 6 return inventory extension
+
+Return inspection adds `damagedStock` and `nonResellableStock` buckets. Only an authorized transactional inspection can increment them or return resellable units to `stockOnHand`; submission and approval never change inventory. Each inspected return item has one immutable inspection record and at most one movement.

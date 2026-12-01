@@ -1,0 +1,3 @@
+export interface AuditFilters { action?: string; actorId?: string; actorRole?: string; shopId?: string; targetType?: string; targetId?: string; from?: string; to?: string; limit: number }
+export interface AuditEvent { _id: string; actorId?: string; actorRole: string; actorDomain: string; shopId?: string; action: string; targetType: string; targetId?: string; requestId: string; metadata?: Record<string, unknown>; createdAt: string; shop?: { _id: string; name: string; slug: string } | null; actor?: { _id: string; displayName: string; emailNormalized?: string } | null }
+export interface CursorPage<T>{items:T[];nextCursor:string|null}

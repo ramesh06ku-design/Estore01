@@ -1,4 +1,6 @@
-import { Schema, model, models, type InferSchemaType, type Model } from 'mongoose';
+import mongoose, { Schema, model, type InferSchemaType, type Model } from 'mongoose';
+
+const { models } = mongoose;
 const mediaSchema = new Schema({
   shopId: { type: Schema.Types.ObjectId, required: true }, resourceType: { type: String, enum: ['product', 'category'], required: true }, resourceId: { type: Schema.Types.ObjectId, required: true },
   provider: { type: String, enum: ['development', 'cloudinary'], required: true }, providerPublicId: { type: String, required: true, unique: true },

@@ -8,6 +8,13 @@ const defaults = {
   premium: { code: 'premium', name: 'Premium', monthlyPricePaise: 99_900, limits: { publishedProducts: 500, imagesPerProduct: 5, variantsPerProduct: 100 }, features: { productVideo: true, advancedReporting: true, premiumThemes: true, csvImportExport: true } },
 } as const;
 
+export async function getEntitlementsReadOnly(shopId: string) {
+  const shop = await ShopModel.findById(shopId).select('planCode').lean().exec();
+  if (!shop) throw new AppError(404, 'Shop not found', 'SHOP_NOT_FOUND');
+  const plan = await PlanModel.findOne({ code: shop.planCode, active: true }).lean().exec();
+  return plan ?? defaults[shop.planCode as keyof typeof defaults] ?? defaults.free;
+}
+
 export async function getEntitlements(shopId: string) {
   const shop = await ShopModel.findById(shopId).select('planCode').lean().exec();
   if (!shop) throw new AppError(404, 'Shop not found', 'SHOP_NOT_FOUND');

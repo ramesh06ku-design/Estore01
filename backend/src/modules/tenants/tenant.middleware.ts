@@ -21,13 +21,18 @@ export const resolveTenant: RequestHandler = asyncHandler(async (req, _res, next
 
   const shop = await shopRepository.findBySlug(slug);
   if (!shop) throw new AppError(404, 'Shop not found', 'TENANT_NOT_FOUND');
-  if (shop.status !== 'active') throw tenantStatusError(shop.status);
+  if (shop.status !== 'active' && shop.status !== 'suspended') throw tenantStatusError(shop.status);
 
   req.tenant = {
     shopId: shop._id.toString(),
     slug: shop.slug,
     name: shop.name,
-    status: 'active',
+    status: shop.status,
   };
   next();
 });
+
+export const requireTenantActive: RequestHandler = (req, _res, next) => {
+  if (req.tenant?.status !== 'active') { next(tenantStatusError(req.tenant?.status ?? 'unknown')); return; }
+  next();
+};

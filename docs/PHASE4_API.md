@@ -23,7 +23,7 @@ Only published products and active variants can be added. Variable products requ
 | `GET` | `/tenant/customer/orders/:orderId` | Customer-owned order and timeline |
 | `POST` | `/tenant/customer/orders/:orderId/cancel` | Cancel an eligible unpaid/review order |
 
-Checkout accepts only a validated delivery address and `paymentMethod` (`razorpay` or `direct_upi`). Product names, SKU, options, unit prices, quantities, tax metadata placeholders, and totals are immutable snapshots. Monetary fields are safe integer paise. Shipping is server configured; discount and tax are explicit zero-valued Phase 5 extension points.
+Checkout accepts a validated delivery address, optional `shippingMethod` (`delivery` by default), and `paymentMethod`. Product names, SKU, options, unit prices, quantities, tax metadata placeholders, shipping configuration, and totals are immutable snapshots. Monetary fields are safe integer paise. Phase 6 Milestone 1 replaces the original flat charge with current tenant shipping settings; discount and tax remain explicit zero-valued extension points.
 
 The same idempotency key and payload returns the original order. Reusing the key with different input returns `409 IDEMPOTENCY_KEY_CONFLICT`. A unique `(shopId, customerId, key)` index prevents concurrent duplicates. The idempotency record, order, reservations, inventory counters, history, cart clearing, and audit entry commit in one MongoDB transaction.
 
@@ -43,7 +43,7 @@ Admin payloads cannot set `paymentStatus`. Phase 4 exposes no endpoint that mark
 
 - Checkout creates `pending_payment`, payment `unpaid`, fulfillment `unfulfilled`.
 - Authorized future payment verification moves `pending_payment|payment_review -> confirmed`, sets payment `paid`, and finalizes stock.
-- Admin fulfillment follows `confirmed -> processing -> shipped -> delivered`.
+- Phase 6 shipment aggregation drives `confirmed -> processing -> shipped -> delivered`; the legacy admin delivery transition is blocked until completed shipment quantities cover every order line.
 - Eligible `pending_payment`, `payment_review`, `confirmed`, or `processing` orders can become `cancelled`.
 - The expiry worker moves unpaid `pending_payment|payment_review` orders to `expired`.
 - Terminal `delivered`, `cancelled`, and `expired` orders cannot be revived.
@@ -83,13 +83,17 @@ Production requires MongoDB Atlas or another replica set because transaction con
 | `MAX_CART_QUANTITY` | `99` | Maximum quantity per line |
 | `CART_TTL_DAYS` | `30` | Abandoned-cart lifetime |
 | `RESERVATION_TTL_MINUTES` | `15` | Unpaid reservation lifetime |
-| `CHECKOUT_SHIPPING_PAISE` | `0` | Server-configured flat shipping foundation |
+| `CHECKOUT_SHIPPING_PAISE` | `0` | Compatibility fallback until a shop saves Phase 6 shipping settings |
 | `IDEMPOTENCY_TTL_HOURS` | `24` | Checkout-key retention |
 
 ## Known limitations
 
-- Shipping is a flat server-configured amount; zones and carriers are future work.
+- Shipping zones and pincode serviceability are implemented by Phase 6 Milestone 1. Milestone 2 adds fulfillment and a disabled-by-default carrier foundation; live use still requires provider approval and configuration.
 - Discounts and taxes remain zero pending finalized coupon/GST policy.
 - No payment attempt creation, Razorpay API call, webhook, UPI QR, UTR, screenshot, or manual verification exists.
 - Order numbers use a date plus cryptographically random suffix, protected by a tenant-scoped unique index.
 - Production scheduling and monitoring of the bounded worker are deployment responsibilities.
+
+## Phase 6 return boundary
+
+Returns do not rewrite the order lifecycle. Completed forward-shipment quantities are the eligibility source, while a separate return revision serializes return/refund claims. Partial refunds leave `paymentStatus=paid`; refund state is reported independently.

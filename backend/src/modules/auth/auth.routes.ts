@@ -8,6 +8,8 @@ import {
   loginCustomer, loginPlatformAdmin, loginShopMember, logout, logoutAll, refresh,
   registerCustomer, requestEmailVerification,
 } from './auth.controller.js';
+import { requireStorefrontOperational } from '../shops/storefront-access.middleware.js';
+import { requireGlobalStorefrontOperational } from '../platform-operations/platform-operations.middleware.js';
 
 function authLimiter() {
   return rateLimit({
@@ -23,7 +25,7 @@ function authLimiter() {
 
 export const tenantAuthRouter = Router();
 tenantAuthRouter.use(authLimiter());
-tenantAuthRouter.post('/customers/register', asyncHandler(registerCustomer));
+tenantAuthRouter.post('/customers/register', requireGlobalStorefrontOperational, requireStorefrontOperational, asyncHandler(registerCustomer));
 tenantAuthRouter.post('/customers/login', asyncHandler(loginCustomer));
 tenantAuthRouter.post('/customers/refresh', asyncHandler(refresh('customer')));
 tenantAuthRouter.post('/customers/forgot-password', asyncHandler(forgotPassword('customer')));

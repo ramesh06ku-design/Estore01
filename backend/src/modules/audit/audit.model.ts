@@ -1,4 +1,6 @@
-import { Schema, model, models, type InferSchemaType, type Model } from 'mongoose';
+import mongoose, { Schema, model, type InferSchemaType, type Model } from 'mongoose';
+
+const { models } = mongoose;
 
 const auditEventSchema = new Schema({
   actorId: { type: Schema.Types.ObjectId },
@@ -17,6 +19,7 @@ auditEventSchema.index({ shopId: 1, createdAt: -1 }, { name: 'audit_by_shop_time
 auditEventSchema.index({ actorId: 1, createdAt: -1 }, { name: 'audit_by_actor_time' });
 auditEventSchema.index({ targetType: 1, targetId: 1, createdAt: -1 }, { name: 'audit_by_target_time' });
 auditEventSchema.index({ action: 1, createdAt: -1 }, { name: 'audit_by_action_time' });
+auditEventSchema.index({ createdAt: -1, _id: -1 }, { name: 'platform_audit_time' });
 auditEventSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0, name: 'audit_optional_retention_ttl' });
 
 export type AuditEvent = InferSchemaType<typeof auditEventSchema>;

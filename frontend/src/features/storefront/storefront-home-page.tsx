@@ -1,0 +1,10 @@
+import { ArrowRight, ShoppingBag } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { usePublicShop } from './use-shop';
+
+export function StorefrontHomePage() {
+  const shop = usePublicShop();
+  return <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-24"><div className="max-w-3xl"><Badge>Independent storefront</Badge><h1 className="mt-5 text-4xl font-bold tracking-tight text-slate-950 sm:text-6xl">Welcome to {shop.data?.shop.name}</h1><p className="mt-6 max-w-2xl text-lg leading-8 text-slate-600">This shop’s tenant identity, public shell and customer authentication are connected to the EStore backend. Product discovery will arrive in the catalog milestone.</p><div className="mt-8 flex flex-wrap gap-3"><Button type="button" onClick={() => document.getElementById('store-status')?.scrollIntoView({ behavior: 'smooth' })}>Explore the foundation<ArrowRight className="size-4" /></Button><Link to="/login"><Button type="button" variant="secondary">Customer sign in</Button></Link></div></div><div id="store-status" className="mt-20 grid gap-4 sm:grid-cols-3"><div className="rounded-card border border-slate-200 bg-slate-50 p-5"><ShoppingBag className="size-5 text-brand-700" /><p className="mt-4 font-semibold">Storefront shell</p><p className="mt-1 text-sm leading-6 text-slate-600">Responsive header, account and cart entry points are ready.</p></div><div className="rounded-card border border-slate-200 bg-slate-50 p-5"><p className="text-sm font-semibold text-brand-700">Tenant</p><p className="mt-4 font-semibold">{shop.data?.shop.slug}</p><p className="mt-1 text-sm leading-6 text-slate-600">Resolved server-side from this hostname.</p></div><div className="rounded-card border border-slate-200 bg-slate-50 p-5"><p className="text-sm font-semibold text-emerald-700">Status</p><p className="mt-4 font-semibold capitalize">{shop.data?.shop.status}</p><p className="mt-1 text-sm leading-6 text-slate-600">Loaded from the real tenant API.</p></div></div></section>;
+}

@@ -1,4 +1,6 @@
-import { Schema, model, models, type InferSchemaType, type Model } from 'mongoose';
+import mongoose, { Schema, model, type InferSchemaType, type Model } from 'mongoose';
+
+const { models } = mongoose;
 
 const platformAdminSchema = new Schema({
   emailNormalized: { type: String, required: true, lowercase: true, trim: true, maxlength: 254 },

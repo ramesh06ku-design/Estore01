@@ -1,4 +1,6 @@
-import { Schema, model, models, type InferSchemaType, type Model } from 'mongoose';
+import mongoose, { Schema, model, type InferSchemaType, type Model } from 'mongoose';
+
+const { models } = mongoose;
 const categorySchema = new Schema({
   shopId: { type: Schema.Types.ObjectId, required: true, ref: 'Shop' },
   name: { type: String, required: true, trim: true, maxlength: 120 },

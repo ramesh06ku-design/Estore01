@@ -2,12 +2,13 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { AppError } from '../../common/errors/app-error.js';
 import { env } from '../../config/env.js';
-import type { GatewayProvider, ProviderOrderInput, ProviderOrderResult, ProviderPaymentResult } from './payment-provider.js';
+import type { GatewayProvider, ProviderOrderInput, ProviderOrderResult, ProviderPaymentResult, ProviderRefundInput, ProviderRefundResult } from './payment-provider.js';
 
 const orderSchema = z.object({ id: z.string(), amount: z.number().int(), currency: z.string(), status: z.string() }).passthrough();
 const paymentsSchema = z.object({ items: z.array(z.object({
   id: z.string(), order_id: z.string(), amount: z.number().int(), currency: z.string(), status: z.string(), created_at: z.number(),
 }).passthrough()) }).passthrough();
+const refundSchema = z.object({ id: z.string(), amount: z.number().int(), currency: z.string(), status: z.string(), created_at: z.number() }).passthrough();
 
 export class RazorpayProvider implements GatewayProvider {
   constructor(private readonly fetcher: typeof fetch = fetch) {}
@@ -31,6 +32,21 @@ export class RazorpayProvider implements GatewayProvider {
       providerOrderId: payment.order_id, providerPaymentId: payment.id, amountPaise: payment.amount,
       currency: payment.currency, status: payment.status, occurredAt: new Date(payment.created_at * 1000),
     }));
+  }
+  async createRefund(input: ProviderRefundInput): Promise<ProviderRefundResult> {
+    const response = await this.fetcher(`https://api.razorpay.com/v1/payments/${encodeURIComponent(input.providerPaymentId)}/refund`, {
+      method: 'POST', headers: { authorization: this.authorization(), 'content-type': 'application/json', 'x-refund-idempotency': input.refundReference },
+      body: JSON.stringify({ amount: input.amountPaise, speed: 'normal', receipt: input.refundReference.slice(0, 40), notes: { estore_refund: input.refundReference } }),
+    });
+    if (!response.ok) throw new AppError(502, 'Razorpay refund creation failed', 'REFUND_PROVIDER_ERROR');
+    const result = refundSchema.parse(await response.json());
+    return { providerRefundId: result.id, amountPaise: result.amount, currency: result.currency, status: result.status, occurredAt: new Date(result.created_at * 1000) };
+  }
+  async getRefund(_providerOrderId: string, providerRefundId: string): Promise<ProviderRefundResult> {
+    const response = await this.fetcher(`https://api.razorpay.com/v1/refunds/${encodeURIComponent(providerRefundId)}`, { headers: { authorization: this.authorization() } });
+    if (!response.ok) throw new AppError(502, 'Razorpay refund status lookup failed', 'REFUND_PROVIDER_ERROR');
+    const result = refundSchema.parse(await response.json());
+    return { providerRefundId: result.id, amountPaise: result.amount, currency: result.currency, status: result.status, occurredAt: new Date(result.created_at * 1000) };
   }
 }
 

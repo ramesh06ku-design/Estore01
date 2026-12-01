@@ -45,6 +45,14 @@ const schema = z.object({
   RAZORPAY_KEY_SECRET: z.string().min(1).optional(),
   RAZORPAY_WEBHOOK_SECRET: z.string().min(1).optional(),
   PAYMENT_RECONCILIATION_RETRY_MINUTES: z.coerce.number().int().min(1).max(1440).default(15),
+  GATEWAY_REFUNDS_ENABLED: z.enum(['true', 'false']).default('false'),
+  REFUND_RECONCILIATION_RETRY_MINUTES: z.coerce.number().int().min(1).max(1440).default(15),
+  SHIPROCKET_MODE: z.enum(['disabled', 'mock', 'live']).default('disabled'),
+  SHIPROCKET_EMAIL: z.string().email().optional(),
+  SHIPROCKET_PASSWORD: z.string().min(8).optional(),
+  SHIPROCKET_WEBHOOK_TOKEN: z.string().min(16).optional(),
+  SHIPROCKET_LIVE_OPERATIONS_ENABLED: z.enum(['true', 'false']).default('false'),
+  SHIPMENT_RECONCILIATION_STALE_MINUTES: z.coerce.number().int().min(5).max(1440).default(30),
   MEDIA_PROVIDER: z.enum(['development', 'cloudinary']).default('development'),
   CLOUDINARY_CLOUD_NAME: z.string().optional(),
   CLOUDINARY_API_KEY: z.string().optional(),
@@ -98,6 +106,9 @@ if (env.CASHFREE_ENVIRONMENT === 'production' && env.CASHFREE_ENABLED === 'true'
 }
 if (env.RAZORPAY_ENABLED === 'true' && (!env.RAZORPAY_KEY_ID || !env.RAZORPAY_KEY_SECRET || !env.RAZORPAY_WEBHOOK_SECRET)) {
   throw new Error('Razorpay credentials are required when RAZORPAY_ENABLED=true');
+}
+if (env.SHIPROCKET_MODE === 'live' && (!env.SHIPROCKET_EMAIL || !env.SHIPROCKET_PASSWORD || !env.SHIPROCKET_WEBHOOK_TOKEN)) {
+  throw new Error('Shiprocket email, password and webhook token are required in live mode');
 }
 
 export const corsOrigins = env.CORS_ORIGINS.split(',').map((value) => value.trim()).filter(Boolean);

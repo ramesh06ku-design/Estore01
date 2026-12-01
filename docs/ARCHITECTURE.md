@@ -57,3 +57,75 @@
 - A successful financial verification and Phase 4 inventory finalization share one transaction. Expired reservations produce paid-but-unfulfillable exceptions without erasing payment evidence or inventing refunds.
 - Direct UPI UTR/screenshots remain evidence until a tenant-authorized verifier affirms the actual bank receipt, recipient, and amount.
 - Production Cashfree collection is fail-closed behind merchant/settlement approval configuration. Split transfers, payouts, commission collection, and settlement automation remain excluded.
+
+## Phase 6 Milestone 1 shipping decisions
+
+- Shipping settings and zones are tenant-owned records. Active zone pincode uniqueness is enforced by a tenant-scoped unique multikey index; archived zones retain history without continuing to claim pincodes.
+- Settings and zone mutations update a shared configuration revision transactionally. This serializes concurrent configuration edits and gives checkout a precise immutable revision snapshot.
+- Delivery rule precedence is minimum order, enabled method, explicit exclusion, optional allowlist, active zone, fallback charge, then free-shipping override. No valid pincode is treated as carrier-verified.
+- Customer quotes derive subtotal from the current tenant cart. Checkout recalculates both catalog lines and shipping within the existing reservation transaction and accepts only a method selection, never a price.
+- Existing orders remain immutable. Their address, charge, selected method, zone label, estimates, and configuration revision are embedded snapshots used by the Phase 5 payment amount boundary.
+- `CHECKOUT_SHIPPING_PAISE` is a migration-compatible fallback only for shops that have not saved settings. Shiprocket, carrier booking/tracking, returns, and refunds remain outside this milestone.
+
+## Phase 6 Milestone 2 fulfillment decisions
+
+- Shipments allocate immutable order-line quantities after verified payment. Updating `orders.fulfillmentRevision` in the same transaction serializes concurrent allocations and prevents overshipment.
+- Inventory remains owned by Phase 3 and is deducted only by Phase 5 payment finalization. Shipment creation, delivery, RTO, webhook, and reconciliation paths never create inventory movements.
+- Tracking events are append-only and deduplicated. Older carrier events remain evidence but cannot regress current state; internal notes never enter customer projections.
+- Partial completion cannot deliver the order. Aggregation requires every line quantity to be delivered or picked up, and the legacy order transition endpoint enforces the same guard.
+- Orders with shipment allocations cannot use the Phase 4 direct-cancellation/restock path; later return/refund processing must explicitly resolve those quantities.
+- Shiprocket calls are separated into serviceability, create, AWB, pickup, and tracking. Live and chargeable actions are fail-closed behind platform, shop, and per-action gates.
+- Shiprocket webhooks require the documented `x-api-key` token even though the provider marks it optional. Raw payloads are hashed and normalized without trusting tenant hints.
+- RTO never implies a refund or inventory return. Returns/refunds, proof-of-delivery workflows, labels/manifests, and NDR actions remain later work.
+
+## Phase 6 Milestone 3 return/refund decisions
+
+- Returns use `orders.returnRevision` to serialize delivered-quantity and refundable-amount claims.
+- Reverse shipments reuse shipment/tracking persistence with `direction=reverse`; every forward allocation and delivery aggregate explicitly excludes them.
+- Approval, inspection, refund, payment, and order states remain independent. Inspection is the only path into available, damaged, or non-resellable inventory buckets.
+- Refund requests, transactions, verification events, and exceptions are append-only financial evidence. Original payment transactions are never rewritten.
+- Pending refund claims reserve capacity, final provider status determines completion, and Direct UPI requires manual evidence and verifier identity.
+
+## Phase 7 Milestone 1 analytics decisions
+
+- Dashboard APIs are read-only projections over source-of-truth collections; no persistent analytics collection is introduced.
+- Verified revenue groups immutable success transactions by order, while refunds group successful transactions by refund request. Duplicate attempts/events cannot inflate totals.
+- Calendar filters and `$dateTrunc` use `Asia/Kolkata`, with UTC storage/query boundaries.
+- Operational lists are bounded, tenant-first, set based, and omit sensitive payment/provider fields.
+
+## Phase 7 Milestone 2 management decisions
+
+- Customer administration is a safe projection over tenant-owned identities and immutable commerce history. Password hashes, sessions, provider evidence, and internal notes are never exposed.
+- Customer disablement is reversible and transactional. Active fulfillment blocks the change; successful disablement revokes customer sessions and appends audit evidence without deleting retained records.
+- Reports query source-of-truth operational and immutable financial collections using IST calendar ranges converted to UTC. No duplicate reporting datastore is introduced.
+- Shop Admin settings are an explicit allowlist. Platform lifecycle, plans, billing, slug ownership, credentials, and settlement controls remain Super Admin/system-owned.
+- Logo/banner values reference ready tenant-owned media records; clients cannot persist arbitrary delivery URLs. Payment and shipping configuration is exposed only as sanitized read-only references.
+
+## Phase 7 Milestone 3 finalization decisions
+
+- Storefront maintenance/visibility is a shared new-order boundary: catalog, registration, cart mutation, shipping quote, checkout, and payment initiation fail closed, while existing order, tracking, return/refund, cancellation, and account-security obligations remain accessible.
+- Product updates append audit evidence in the same transaction as catalog/SKU changes. Branding media cannot be removed while referenced by shop settings.
+- Aggregated product performance uses explicit bounded offset pagination because an ObjectId document cursor cannot truthfully represent quantity/revenue rank ordering.
+- Phase 7 introduces no reporting datastore or infrastructure. Tenant/date indexes support source-of-truth queries; external-provider production certification remains separate.
+
+## Phase 8 Milestone 1 platform administration decisions
+
+- Platform customer-payment metrics reuse Phase 7 immutable transaction definitions and are explicitly not platform revenue. Billing, commissions and SaaS fees require a separate future ledger/domain.
+- Suspended shops resolve a restricted tenant context so existing customer obligations and Shop Admin remediation remain possible. The shared storefront guard blocks every new-order boundary; public shop discovery still fails with the lifecycle-specific error.
+- Platform lifecycle and Shop Admin access changes are explicit, transactional, idempotency-safe status transitions with audit evidence. Disabling a Shop Admin revokes sessions; reactivation never restores revoked sessions.
+- Platform shop detail/directory uses bounded, set-based source-of-truth queries and safe projections. No cross-tenant impersonation or analytics collection is introduced.
+
+## Phase 8 Milestone 2 billing decisions
+
+- Published plans and assigned subscription snapshots are immutable history. New versions never rewrite existing subscriptions.
+- Platform billing has a separate append-only ledger; customer payment transactions can be evidence for an explicitly configured commission policy but are never a balance from which the platform silently deducts funds.
+- Daily-fee and commission workers fail closed when configuration is missing, run transactionally, and use unique assessment/reference keys for retry safety. Successful refunds create proportional commission credits instead of mutating original debits.
+- Renewal charging, proration, grace rules, tax/GST issuance, partial settlement and automatic mandates remain disabled until approved policy and provider configuration exist. Generated documents are draft billing statements, not tax invoices.
+
+## Phase 8 Milestone 3 operations decisions
+
+- A singleton allowlisted settings record controls public platform availability without storing secrets, credentials, billing policy or entitlement overrides.
+- Global maintenance blocks new public and commerce activity but preserves authenticated customer obligations, Shop Admin resolution access and Super Admin recovery.
+- Support tickets are strictly shop-scoped, text-only and operational; they cannot impersonate customers or mutate financial records.
+- Operational status derives only from persistent queue/exception evidence. Missing worker-run telemetry is reported unavailable, and configured providers are not described as connected.
+- Irreversible shop deletion is not implemented; the separate safety design requires blocker checks, legal classification, idempotent steps and verifiable external cleanup before any executor is authorized.

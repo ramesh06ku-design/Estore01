@@ -20,6 +20,8 @@ npm run dev
 
 The API defaults to `http://localhost:4000`. Tenant routes require a shop host such as `alpha.localhost:4000`; tenant identity is never accepted from request bodies or query strings.
 
+In development only, CORS also accepts one valid tenant label beneath `SHOP_BASE_DOMAIN` when the request scheme and port match an origin explicitly listed in `CORS_ORIGINS`. For example, configuring `http://localhost:5173` permits `http://alpha.localhost:5173`, but not nested subdomains, lookalike domains, credentials in the origin, or an unapproved port. Production remains exact-origin only.
+
 ## Environment variables
 
 | Variable | Required in production | Purpose |
@@ -52,7 +54,7 @@ The API defaults to `http://localhost:4000`. Tenant routes require a shop host s
 | `MAX_CART_QUANTITY` | No | Maximum quantity per cart line; default `99` |
 | `CART_TTL_DAYS` | No | Abandoned-cart lifetime; default `30` |
 | `RESERVATION_TTL_MINUTES` | No | Unpaid stock reservation lifetime; default `15` |
-| `CHECKOUT_SHIPPING_PAISE` | No | Server-configured flat shipping foundation; default `0` |
+| `CHECKOUT_SHIPPING_PAISE` | No | Legacy fallback for shops without saved shipping settings; default `0` |
 | `IDEMPOTENCY_TTL_HOURS` | No | Checkout-key retention; default `24` |
 | `PUBLIC_API_URL` | Yes for webhooks | Public HTTPS API origin |
 | `CASHFREE_ENABLED` | No | Enables Cashfree adapter; default `false` |
@@ -65,6 +67,11 @@ The API defaults to `http://localhost:4000`. Tenant routes require a shop host s
 | `RAZORPAY_ENABLED` | No | Optional provider flag; default `false` |
 | `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` / `RAZORPAY_WEBHOOK_SECRET` | When enabled | Razorpay credentials |
 | `PAYMENT_RECONCILIATION_RETRY_MINUTES` | No | Reconciliation retry base; default `15` |
+| `SHIPROCKET_MODE` | No | `disabled`, `mock`, or `live`; default `disabled` |
+| `SHIPROCKET_EMAIL` / `SHIPROCKET_PASSWORD` | Live only | Shiprocket API-user credentials; never logged |
+| `SHIPROCKET_WEBHOOK_TOKEN` | Live/webhook | Required inbound `x-api-key`; minimum 16 characters |
+| `SHIPROCKET_LIVE_OPERATIONS_ENABLED` | Live only | Explicit platform gate for chargeable actions; default `false` |
+| `SHIPMENT_RECONCILIATION_STALE_MINUTES` | No | Carrier poll/retry base; default `30` |
 
 `SUPER_ADMIN_EMAIL`, `SUPER_ADMIN_PASSWORD`, and optional `SUPER_ADMIN_NAME` are read only by the CLI provisioning command. They are not application credentials and no public Super Admin registration route exists.
 
@@ -138,6 +145,8 @@ MongoDB transactions are used for invitation acceptance, last-owner changes, and
 - `npm run worker:media-cleanup` — process one orphan-media cleanup batch
 - `npm run worker:reservation-expiry` — process one expired-reservation batch
 - `npm run worker:payment-reconciliation` — reconcile provider status and retry webhook processing
+- `npm run worker:shipment-reconciliation` — reconcile stale carrier tracking and retry webhook processing
+- `npm run worker:refund-reconciliation` — reconcile pending gateway refunds with exponential backoff
 
 The first test run downloads a MongoDB binary into ignored `.cache/`; it does not use the configured application database.
 
@@ -180,3 +189,57 @@ Run a bounded reservation-expiry batch with `npm run worker:reservation-expiry`;
 Cashfree UPI uses server-created provider orders, raw-body verified webhooks, provider status reconciliation, immutable financial evidence, and transactional inventory finalization. Direct UPI snapshots shop payment details and requires explicit Shop Admin bank-receipt verification. Razorpay is optional and disabled by default.
 
 Production Cashfree collection cannot start unless merchant/settlement approval flags and credentials are explicitly configured. No split, payout, commission deduction, automatic refund, or settlement flow exists. See `../docs/PHASE5_API.md` for endpoints, sandbox setup, webhook security, state machines, and approval blockers.
+
+## Phase 6 Milestone 1 shipping
+
+Shop owners/admins configure delivery, pincode allow/exclude rules, non-overlapping charge zones, thresholds, estimates, and optional store pickup under `/api/v1/tenant/admin/shipping`. Authenticated customers obtain server-priced cart quotes at `/api/v1/tenant/customer/shipping/quote`.
+
+Checkout recomputes serviceability and charges inside the existing order transaction and embeds an immutable shipping snapshot and configuration revision. Client prices are rejected; later configuration changes do not reprice orders. No carrier availability is inferred and no live Shiprocket integration exists. See `../docs/PHASE6_SHIPPING_API.md` for endpoints, precedence, indexes, compatibility, and limitations.
+
+## Phase 6 Milestone 2 fulfillment
+
+Paid orders support tenant-scoped partial manual delivery, store pickup, immutable public/internal tracking timelines, RTO states, and order delivery aggregation. Shipment allocation is transactional and never repeats the Phase 5 inventory deduction. Customers receive only public-safe tracking projections.
+
+The optional Shiprocket adapter is disabled by default and separates serviceability, provider order creation, AWB assignment, pickup scheduling, and tracking. Authenticated `x-api-key` webhooks and a retrying reconciliation worker are implemented without storing raw payloads or credentials. Live chargeable actions require platform and per-request confirmation. See `../docs/PHASE6_FULFILLMENT_API.md`.
+
+## Phase 6 Milestone 3 returns and refunds
+
+Delivered quantities support tenant-scoped partial returns with explicit decisions, manual reverse logistics, immutable tracking, inspection, and separate resellable/damaged/non-resellable inventory disposition. Approval never changes payment or stock.
+
+Refunds are a separate append-only financial domain. Cashfree and optional Razorpay execution are disabled by default, idempotent, amount-bounded, and reconciled from provider status. Direct UPI refunds require actual reference/evidence and verifier identity. Original payment transactions remain unchanged. See `../docs/PHASE6_RETURNS_REFUNDS_API.md`.
+
+## Phase 7 Milestone 1 shop dashboard
+
+Shop owners/admins use `/api/v1/tenant/admin/dashboard` for read-only overview, IST-aware sales trends, inventory/quota summaries, bounded order/payment/fulfillment queues, and prioritized alerts. Financial metrics derive from immutable verified payment/refund transactions and deduplicate by server-owned order/refund identity. See `../docs/PHASE7_SHOP_ADMIN_DASHBOARD_API.md`.
+
+## Phase 7 Milestone 2 customer management, reports, and settings
+
+Shop owners/admins use `/api/v1/tenant/admin/customers` for safe tenant-owned customer directory/profile/history and audited reversible status changes; `/api/v1/tenant/admin/reports` for bounded IST-aware source-of-truth reports; and `/api/v1/tenant/admin/settings` for allowlisted presentation, contact, policy, checkout-display, and storefront controls.
+
+Customer disablement revokes active sessions but is blocked while fulfillment is active. Reports never mutate or duplicate financial records. Shop settings cannot change lifecycle, plan, slug, billing, or provider credentials; logo/banner IDs must refer to ready media owned by the tenant. Catalog storefront routes respect hidden and maintenance states. See `../docs/PHASE7_SHOP_ADMIN_MANAGEMENT_API.md`.
+
+## Phase 7 Milestone 3 final audit
+
+The Shop Admin backend workflow/security audit closes maintenance-mode ordering bypasses, missing product-update audit evidence, destructive partial nested settings updates, deletion of referenced branding media, and ambiguous product-report pagination. New tenant/date indexes support customer and financial reports. Existing financial, inventory, fulfillment, return/refund, and tenant-isolation invariants remain regression-tested.
+
+See `../docs/PHASE7_SHOP_ADMIN_FINAL_AUDIT.md` for the coverage matrix, findings, storefront integration contract, external-provider dependencies, and Phase 7 completion recommendation.
+
+## Phase 8 Milestone 1 Super Admin dashboard and shop management
+
+Super Admin uses `/api/v1/platform/admin/dashboard` for platform-wide operational/customer-payment metrics and `/api/v1/platform/shops` for an enriched shop directory, shop detail/analytics/audit/admin review, lifecycle changes, and Shop Admin access status. Customer payment collection is explicitly separate from platform revenue.
+
+Suspension blocks every new-order boundary through the shared storefront guard while preserving existing customer and administrative resolution obligations. Shop/member status changes are transactional and audited; disabled Shop Admin sessions are revoked. See `../docs/PHASE8_SUPER_ADMIN_M1_API.md`.
+
+## Phase 8 Milestone 2 platform billing
+
+Super Admin uses `/api/v1/platform/billing` to manage versioned plans, subscription lifecycle, explicit disabled-by-default fee policies, immutable ledger adjustments, draft statements and verified manual platform payments. Shop owners/admins have read-only `/api/v1/tenant/admin/billing` visibility. Customer payment funds are never automatically deducted.
+
+Workers: `worker:subscription-transitions`, `worker:daily-fees -- YYYY-MM-DD`, and `worker:commission-assessment`. See `../docs/PHASE8_SUPER_ADMIN_M2_BILLING.md` for contracts, indexes, safety rules and unresolved live-billing decisions.
+
+## Phase 8 Milestone 3 platform operations
+
+Super Admin global settings, maintenance gates, audit history, support operations and redacted provider/queue status are available under `/api/v1/platform/settings`, `/operations`, `/audit`, and `/support`. Shop owners/admins use the tenant-scoped `/api/v1/tenant/admin/support` workflow. See `../docs/PHASE8_SUPER_ADMIN_M3_OPERATIONS.md`; irreversible deletion remains unimplemented and is specified only in `../docs/SHOP_DELETION_SAFETY_DESIGN.md`.
+
+## Phase 8 Milestone 4 final audit
+
+The final backend security, concurrency, financial-integrity and production-readiness review is documented in `../docs/PHASE8_FINAL_BACKEND_AUDIT.md`. Production prerequisites and evidence gates are tracked in `../docs/BACKEND_PRODUCTION_READINESS_CHECKLIST.md`. Passing local tests does not constitute live provider or deployment verification.

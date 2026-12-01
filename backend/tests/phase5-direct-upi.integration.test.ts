@@ -122,6 +122,27 @@ describe('Phase 5 Direct UPI and payment security', () => {
     expect(await ReconciliationExceptionModel.countDocuments({ attemptId: attempt._id, type: 'paid_but_unfulfillable' })).toBe(storedOrder?.status === 'expired' ? 1 : 0);
   });
 
+  it('allows only one successful Direct UPI payment for a concurrently approved UTR', async () => {
+    await PaymentAttemptModel.createIndexes();
+    const { shop, customer, buyer, product, order, shopActor, attempt, service } = await directAttempt();
+    await cartService.add(shop.id, customer.id, { productId: product.id, quantity: 1 });
+    const secondOrder = await orderService.place(shop.id, customer.id, `second-upi-order-${sequence}`, {
+      deliveryAddress: { recipientName: customer.displayName, phone: '9876543210', line1: '1 Main Road', city: 'Pune', state: 'Maharashtra', postalCode: '411001', countryCode: 'IN' }, paymentMethod: 'direct_upi',
+    }, buyer, audit(buyer));
+    const second = await service.initiate(shop.id, customer.id, secondOrder.id, 'direct_upi', `second-direct-key-${sequence}`, buyer, audit(buyer));
+    await Promise.all([
+      service.submitProof(shop.id, customer.id, attempt.id, { utr: 'CONCURRENT-UTR-1' }, buyer, audit(buyer)),
+      service.submitProof(shop.id, customer.id, second.attempt.id, { utr: 'CONCURRENT-UTR-1' }, buyer, audit(buyer)),
+    ]);
+    const approval = (attemptId: string, amountPaise: number) => service.approve(shop.id, attemptId, { bankReceiptChecked: true, verifiedAmountPaise: amountPaise, verifiedRecipient: 'merchant@upi', notes: 'Concurrent duplicate reference review' }, shopActor, audit(shopActor));
+    const results = await Promise.allSettled([approval(attempt.id, order.totalPaise), approval(second.attempt.id, secondOrder.totalPaise)]);
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+    expect(results.filter((result) => result.status === 'rejected')).toHaveLength(1);
+    expect(await PaymentAttemptModel.countDocuments({ shopId: shop._id, manualUtr: 'CONCURRENT-UTR-1', status: 'succeeded' })).toBe(1);
+    expect(await PaymentAttemptModel.countDocuments({ shopId: shop._id, manualUtr: 'CONCURRENT-UTR-1', status: 'manual_resolution' })).toBe(1);
+    expect(await ReconciliationExceptionModel.countDocuments({ shopId: shop._id, type: 'duplicate_manual_reference' })).toBeGreaterThanOrEqual(1);
+  });
+
   it('keeps optional Razorpay unavailable while its platform feature flag is disabled', async () => {
     const { shop, customer, buyer, order } = await payable('razorpay');
     await ShopPaymentSettingsModel.create({ shopId: shop._id, razorpayEnabled: true });

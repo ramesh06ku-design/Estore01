@@ -1,4 +1,6 @@
-import { Schema, model, models, type InferSchemaType, type Model } from 'mongoose';
+import mongoose, { Schema, model, type InferSchemaType, type Model } from 'mongoose';
+
+const { models } = mongoose;
 
 export const orderStatuses = ['pending_payment', 'payment_review', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled', 'expired'] as const;
 export const paymentStatuses = ['unpaid', 'pending_review', 'paid', 'failed', 'refunded'] as const;
@@ -27,6 +29,22 @@ const orderLineSchema = new Schema({
   taxMetadata: { type: Map, of: String, default: {} },
 }, { _id: true, strict: 'throw' });
 
+const shippingSnapshotSchema = new Schema({
+  method: { type: String, enum: ['delivery', 'store_pickup'], required: true },
+  chargePaise: { type: Number, required: true, min: 0 },
+  freeShippingApplied: { type: Boolean, required: true },
+  pincode: { type: String, required: true, match: /^[1-9][0-9]{5}$/ },
+  settingsId: { type: Schema.Types.ObjectId, ref: 'ShopShippingSettings' },
+  configurationRevision: { type: Number, required: true, min: 0 },
+  settingsUpdatedAt: { type: Date },
+  zoneId: { type: Schema.Types.ObjectId, ref: 'ShippingZone' },
+  zoneName: { type: String, maxlength: 120 },
+  estimatedDeliveryDays: {
+    type: new Schema({ min: { type: Number, required: true }, max: { type: Number, required: true } }, { _id: false, strict: 'throw' }),
+  },
+  estimatedReadyDays: { type: Number, min: 0, max: 30 },
+}, { _id: false, strict: 'throw' });
+
 const orderSchema = new Schema({
   shopId: { type: Schema.Types.ObjectId, required: true, ref: 'Shop' },
   customerId: { type: Schema.Types.ObjectId, required: true, ref: 'Customer' },
@@ -37,12 +55,15 @@ const orderSchema = new Schema({
   paymentMethod: { type: String, enum: ['cashfree_upi', 'razorpay', 'direct_upi'], required: true },
   paymentAttemptReference: { type: String, maxlength: 120 },
   deliveryAddress: { type: addressSchema, required: true },
+  shippingSnapshot: { type: shippingSnapshotSchema },
   lines: { type: [orderLineSchema], required: true },
   subtotalPaise: { type: Number, required: true, min: 0 },
   shippingPaise: { type: Number, required: true, min: 0 },
   discountPaise: { type: Number, required: true, min: 0, default: 0 },
   taxPaise: { type: Number, required: true, min: 0, default: 0 },
   totalPaise: { type: Number, required: true, min: 0 },
+  fulfillmentRevision: { type: Number, required: true, min: 0, default: 0 },
+  returnRevision: { type: Number, required: true, min: 0, default: 0 },
   reservationExpiresAt: { type: Date, required: true },
   cancelledAt: { type: Date },
   expiredAt: { type: Date },
@@ -52,6 +73,8 @@ orderSchema.index({ shopId: 1, orderNumber: 1 }, { unique: true, name: 'unique_o
 orderSchema.index({ shopId: 1, customerId: 1, createdAt: -1, _id: -1 }, { name: 'customer_order_history' });
 orderSchema.index({ shopId: 1, status: 1, createdAt: -1, _id: -1 }, { name: 'admin_orders_by_status' });
 orderSchema.index({ shopId: 1, createdAt: -1, _id: -1 }, { name: 'admin_orders_by_date' });
+orderSchema.index({ createdAt: -1, _id: -1 }, { name: 'platform_order_trends' });
+orderSchema.index({ shopId: 1, paymentStatus: 1, fulfillmentStatus: 1, createdAt: -1, _id: -1 }, { name: 'dashboard_order_operations' });
 
 const reservationSchema = new Schema({
   shopId: { type: Schema.Types.ObjectId, required: true, ref: 'Shop' },

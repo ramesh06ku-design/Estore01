@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { AppError } from '../../common/errors/app-error.js';
 import { env } from '../../config/env.js';
-import type { GatewayProvider, ProviderOrderInput, ProviderOrderResult, ProviderPaymentResult } from './payment-provider.js';
+import type { GatewayProvider, ProviderOrderInput, ProviderOrderResult, ProviderPaymentResult, ProviderRefundInput, ProviderRefundResult } from './payment-provider.js';
 
 const orderResponseSchema = z.object({
   order_id: z.string(), order_amount: z.number(), order_currency: z.string(),
@@ -14,6 +14,10 @@ const paymentResponseSchema = z.array(z.object({
   payment_currency: z.string().optional(), order_currency: z.string(), payment_status: z.string(),
   payment_time: z.string().optional(),
 }).passthrough());
+const refundResponseSchema = z.object({
+  cf_refund_id: z.union([z.string(), z.number()]), refund_id: z.string(), order_id: z.string(),
+  refund_amount: z.number(), refund_currency: z.string().default('INR'), refund_status: z.string(), created_at: z.string().optional(),
+}).passthrough();
 
 function paise(value: number): number {
   const result = Math.round(value * 100);
@@ -61,6 +65,22 @@ export class CashfreeProvider implements GatewayProvider {
       currency: payment.payment_currency ?? payment.order_currency, status: payment.payment_status,
       occurredAt: payment.payment_time ? new Date(payment.payment_time) : new Date(),
     }));
+  }
+  async createRefund(input: ProviderRefundInput): Promise<ProviderRefundResult> {
+    const response = await this.fetcher(`${this.baseUrl}/pg/orders/${encodeURIComponent(input.providerOrderId)}/refunds`, {
+      method: 'POST', headers: this.headers(input.refundReference), body: JSON.stringify({
+        refund_amount: input.amountPaise / 100, refund_id: input.refundReference, refund_note: input.note,
+      }),
+    });
+    if (!response.ok) throw new AppError(502, 'Cashfree refund creation failed', 'REFUND_PROVIDER_ERROR');
+    const result = refundResponseSchema.parse(await response.json());
+    return { providerRefundId: String(result.cf_refund_id || result.refund_id), amountPaise: paise(result.refund_amount), currency: result.refund_currency, status: result.refund_status, occurredAt: result.created_at ? new Date(result.created_at) : new Date() };
+  }
+  async getRefund(providerOrderId: string, providerRefundId: string): Promise<ProviderRefundResult> {
+    const response = await this.fetcher(`${this.baseUrl}/pg/orders/${encodeURIComponent(providerOrderId)}/refunds/${encodeURIComponent(providerRefundId)}`, { headers: this.headers() });
+    if (!response.ok) throw new AppError(502, 'Cashfree refund status lookup failed', 'REFUND_PROVIDER_ERROR');
+    const result = refundResponseSchema.parse(await response.json());
+    return { providerRefundId: String(result.cf_refund_id || result.refund_id), amountPaise: paise(result.refund_amount), currency: result.refund_currency, status: result.refund_status, occurredAt: result.created_at ? new Date(result.created_at) : new Date() };
   }
 }
 
