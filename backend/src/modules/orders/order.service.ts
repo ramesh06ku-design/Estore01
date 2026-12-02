@@ -201,6 +201,7 @@ export const orderService = {
     const createdAt = query.from || query.to ? { ...(query.from ? { $gte: query.from } : {}), ...(query.to ? { $lte: query.to } : {}) } : undefined;
     const filter: FilterQuery<Order> = {
       shopId, ...(query.status ? { status: query.status } : {}), ...(query.customerId ? { customerId: query.customerId } : {}),
+      ...(query.search ? { orderNumber: new RegExp(`^${query.search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'i') } : {}),
       ...(createdAt ? { createdAt } : {}), ...(query.cursor ? { _id: { $lt: query.cursor } } : {}),
     };
     const items = await OrderModel.find(filter).sort({ _id: -1 }).limit(query.limit).lean();

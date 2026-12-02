@@ -1,0 +1,5 @@
+export interface CustomerSummary{id:string;email:string;displayName:string;status:"active"|"disabled";emailVerifiedAt?:string;lastLoginAt?:string;registeredAt:string;lastOrder?:{orderId:string;orderNumber:string;status:string;totalPaise:number;createdAt:string}|null}
+export interface CustomerProfile{customer:CustomerSummary;statistics:{totalOrders:number;grossOrderValuePaise:number;verifiedCollectedPaise:number;successfulRefundsPaise:number;netCollectedPaise:number;returns:number};lastOrder?:{_id:string;orderNumber:string;status:string;paymentStatus:string;fulfillmentStatus:string;totalPaise:number;createdAt:string}|null;addresses:Array<{recipientName:string;phone:string;line1:string;line2?:string;city:string;state:string;postalCode:string;countryCode:string;lastUsedAt:string}>}
+export interface CustomerOrder{_id:string;orderNumber:string;status:string;paymentStatus:string;fulfillmentStatus:string;paymentMethod:string;totalPaise:number;createdAt:string}
+export interface CursorPage<T>{items:T[];nextCursor:string|null}
+export interface CustomerFilters{limit:number;search?:string;status?:"active"|"disabled";sort:"newest"|"oldest"|"name_asc"|"name_desc"}

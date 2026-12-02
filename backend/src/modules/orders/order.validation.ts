@@ -18,6 +18,7 @@ export const checkoutSchema = z.object({
 export const orderListSchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20), cursor: objectId.optional(),
   status: z.enum(orderStatuses).optional(), customerId: objectId.optional(),
+  search: z.string().trim().min(2).max(40).optional(),
   from: z.coerce.date().optional(), to: z.coerce.date().optional(),
 }).strict().refine((value) => !value.from || !value.to || value.from <= value.to, { message: 'Invalid date range' });
 export const adminTransitionSchema = z.object({ status: z.enum(['processing', 'shipped', 'delivered', 'cancelled']), note: z.string().trim().max(1000).optional() }).strict();

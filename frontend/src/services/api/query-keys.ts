@@ -96,4 +96,101 @@ export const queryKeys = {
       ["shop-member", "catalog", "categories", filters] as const,
     entitlements: ["shop-member", "catalog", "entitlements"] as const,
   },
+  shopAdminInventory: {
+    all: ["shop-member", "inventory"] as const,
+    directory: (filters: object, cursor?: string) =>
+      [
+        "shop-member",
+        "inventory",
+        "directory",
+        filters,
+        cursor ?? null,
+      ] as const,
+    movements: (cursor?: string) =>
+      ["shop-member", "inventory", "movements", cursor ?? null] as const,
+  },
+  shopAdminOrders: {
+    all: ["shop-member", "orders"] as const,
+    directory: (filters: object, cursor?: string) =>
+      ["shop-member", "orders", "directory", filters, cursor ?? null] as const,
+    detail: (id: string) => ["shop-member", "orders", "detail", id] as const,
+    stats: ["shop-member", "orders", "stats"] as const,
+  },
+  shopAdminCustomers: {
+    all: ["shop-member", "customers"] as const,
+    directory: (filters: object, cursor?: string) =>
+      [
+        "shop-member",
+        "customers",
+        "directory",
+        filters,
+        cursor ?? null,
+      ] as const,
+    detail: (id: string) => ["shop-member", "customers", "detail", id] as const,
+    orders: (id: string, cursor?: string) =>
+      ["shop-member", "customers", "orders", id, cursor ?? null] as const,
+  },
+  shopAdminPayments: {
+    all: ["shop-member", "payments"] as const,
+    transactions: (limit: number) =>
+      ["shop-member", "payments", "transactions", limit] as const,
+    review: (limit: number) =>
+      ["shop-member", "payments", "review", limit] as const,
+    evidence: (id: string) =>
+      ["shop-member", "payments", "evidence", id] as const,
+    exceptions: (limit: number) =>
+      ["shop-member", "payments", "exceptions", limit] as const,
+  },
+  shopAdminShipments: {
+    all: ["shop-member", "shipments"] as const,
+    directory: (filters: object, cursor?: string) =>
+      [
+        "shop-member",
+        "shipments",
+        "directory",
+        filters,
+        cursor ?? null,
+      ] as const,
+    detail: (id: string) => ["shop-member", "shipments", "detail", id] as const,
+  },
+  shopAdminReturns: {
+    all: ["shop-member", "returns"] as const,
+    directory: (filters: object, cursor?: string) =>
+      ["shop-member", "returns", "directory", filters, cursor ?? null] as const,
+    detail: (id: string) => ["shop-member", "returns", "detail", id] as const,
+    refunds: (id: string) => ["shop-member", "returns", "refunds", id] as const,
+    refundHistory: (limit: number) =>
+      ["shop-member", "returns", "refund-history", limit] as const,
+  },
+  shopAdminSettings: {
+    all: ["shop-member", "settings"] as const,
+    shop: ["shop-member", "settings", "shop"] as const,
+    payment: ["shop-member", "settings", "payment"] as const,
+    shipping: ["shop-member", "settings", "shipping"] as const,
+    returns: ["shop-member", "settings", "returns"] as const,
+  },
+  shopAdminTeam: {
+    all: ["shop-member", "team"] as const,
+    directory: (filters: object, cursor?: string) =>
+      ["shop-member", "team", "directory", filters, cursor ?? null] as const,
+  },
+  shopAdminSubscription: {
+    all: ["shop-member", "subscription"] as const,
+    overview: ["shop-member", "subscription", "overview"] as const,
+    entitlements: ["shop-member", "subscription", "entitlements"] as const,
+  },
+  shopAdminBilling: {
+    all: ["shop-member", "billing"] as const,
+    overview: ["shop-member", "billing", "overview"] as const,
+    ledger: (cursor?: string) =>
+      ["shop-member", "billing", "ledger", cursor ?? null] as const,
+    invoices: (cursor?: string) =>
+      ["shop-member", "billing", "invoices", cursor ?? null] as const,
+  },
+  shopAdminSupport: {
+    all: ["shop-member", "support"] as const,
+    directory: (filters: object, cursor?: string) =>
+      ["shop-member", "support", "directory", filters, cursor ?? null] as const,
+    detail: (id: string) => ["shop-member", "support", "detail", id] as const,
+  },
 };

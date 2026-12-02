@@ -113,6 +113,8 @@ Confirmed defect: `html`/`body` minimum width combined with the Windows vertical
 
 Final verdict remains **B — Functionally Complete With Narrow Verification Limitations** because the exact six-size matrix and the listed file-selection/dirty-navigation Chrome cases were not completed. No critical or high-severity security or data-integrity defect remains. Milestone 3 should begin only after these browser-only acceptance checks are completed or explicitly accepted.
 
+On 2 December 2026 the remaining browser-only checks were explicitly accepted for deferral to the Milestone 9 final audit. The exact `320x800`, `1440x900`, and `1920x1080` seven-route matrix was completed without document-level horizontal overflow before the closure environment was removed. Chrome media file selection remained blocked by the automation extension's local-file permission, and the unfinished dirty-navigation branches remain unclaimed. Verdict B is intentionally preserved while Fast Development Mode proceeds.
+
 ### Final automated gates and cleanup
 
 - Backend typecheck, ESLint (zero warnings), production build, **115/115 tests across 28 files**, and production audit passed; audit reported zero vulnerabilities.

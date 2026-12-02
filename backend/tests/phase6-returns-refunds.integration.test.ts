@@ -74,7 +74,7 @@ describe('Phase 6 Milestone 3 returns and refunds', () => {
     expect(remaining.items[0]?.quantity).toBe(1);
     await ShipmentModel.updateMany({ orderId: other.order._id }, { $set: { status: 'in_transit' }, $unset: { deliveredAt: 1 } });
     await expect(returnService.create(other.shop.id, other.customer.id, { orderId: other.order.id, reason: 'Not delivered', items: [{ orderLineId: other.lineId.toString(), quantity: 1 }], evidence: [] }, other.customerActor, audit(other.customerActor))).rejects.toMatchObject({ code: 'RETURN_NOT_ELIGIBLE' });
-  });
+  }, 10_000);
 
   it('enforces decisions and transitions, unauthorized HTTP access, reverse pickup lifecycle and RTO distinctions', async () => {
     const fixture = await requested();

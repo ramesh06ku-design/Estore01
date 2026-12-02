@@ -8,4 +8,9 @@ export const productListSchema = z.object({ limit: z.coerce.number().int().min(1
 export const variantSchema = z.object({ sku: z.string().trim().min(1).max(80), optionValues: z.record(z.string(), z.string().trim().min(1).max(50)), pricePaise: money, initialStock: z.number().int().min(0).default(0), lowStockThreshold: z.number().int().min(0).default(0) }).strict();
 export const variantPatchSchema = z.object({ sku: z.string().trim().min(1).max(80).optional(), optionValues: z.record(z.string(), z.string().trim().min(1).max(50)).optional(), pricePaise: money.optional(), status: z.enum(['active','disabled']).optional() }).strict().refine(v=>Object.keys(v).length>0);
 export const inventoryAdjustmentSchema = z.object({ delta: z.number().int().refine(v => v !== 0), reason: z.enum(['restock','correction','damage','return']), note: z.string().max(500).optional() }).strict();
-export type ProductWriteInput=z.infer<typeof productWriteSchema>;export type ProductPatchInput=z.infer<typeof productPatchSchema>;export type ProductListInput=z.infer<typeof productListSchema>;export type VariantInput=z.infer<typeof variantSchema>;export type VariantPatchInput=z.infer<typeof variantPatchSchema>;export type InventoryAdjustmentInput=z.infer<typeof inventoryAdjustmentSchema>;
+export const inventoryListSchema = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(20), cursor: oid.optional(),
+  search: z.string().trim().min(2).max(100).optional(),
+  stock: z.enum(['in_stock','low_stock','out_of_stock']).optional(),
+}).strict();
+export type ProductWriteInput=z.infer<typeof productWriteSchema>;export type ProductPatchInput=z.infer<typeof productPatchSchema>;export type ProductListInput=z.infer<typeof productListSchema>;export type VariantInput=z.infer<typeof variantSchema>;export type VariantPatchInput=z.infer<typeof variantPatchSchema>;export type InventoryAdjustmentInput=z.infer<typeof inventoryAdjustmentSchema>;export type InventoryListInput=z.infer<typeof inventoryListSchema>;

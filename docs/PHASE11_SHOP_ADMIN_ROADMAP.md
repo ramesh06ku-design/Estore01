@@ -1,86 +1,99 @@
 # Phase 11 — Shop Admin Frontend Roadmap
 
-This roadmap sequences the remaining merchant frontend work without expanding Milestone 1. Each milestone must reuse the existing backend APIs, tenant context, permissions, audit rules, and financial/inventory state transitions.
+Each milestone reuses the existing backend APIs, hostname-resolved tenant context, permissions, audit rules, and financial/inventory state transitions. Fast Development Mode applies through M8; exhaustive browser and regression verification is reserved for M9.
 
 ## Milestone 1 — Dashboard, layout, and analytics
 
 Status: complete.
 
 - Merchant shell and role-aware navigation
-- Business performance dashboard
-- IST date filters
+- Business performance dashboard and IST date filters
 - Inventory and operational summaries
-- Populated and empty states
-- Responsive and tenant-isolation verification
 
-## Milestone 2 — Catalog and inventory management
+## Milestone 2 — Catalog management
 
-- Category hierarchy management
-- Product drafts, publication, archival, and quota feedback
-- Variant option combinations and tenant-wide SKU conflicts
-- Inventory item details, movement history, and safe adjustments
-- Media upload, primary image, detachment, and cleanup status
+Status: **B — Functionally Complete With Narrow Verification Limitations**.
 
-The frontend must call existing catalog, inventory, plan, and media contracts. It must not reproduce SKU claims, quota transactions, image validation, or negative-stock logic in the browser.
+- Category hierarchy, products, variants, publication quotas and tenant-wide SKU feedback
+- Media selection, metadata, ordering, primary image and safe detachment
+- Exact `320x800`, `1440x900`, and `1920x1080` route matrix completed without document overflow
+- Remaining actual-Chrome media file workflows and unsaved-navigation branches deferred to M9
 
-## Milestone 3 — Orders, payments, and fulfillment
+The client does not reproduce SKU claims, quota transactions, image validation, cleanup, or negative-stock logic.
 
-- Order directory, filters, details, and immutable snapshots
-- Direct UPI manual-review queue with explicit unverified state
-- Payment/refund exception workflows
-- Shipment creation, tracking, partial fulfillment, and RTO states
-- Return review, inspection, exchange, and refund workflows
+## Milestone 3 — Inventory management
 
-Provider credentials and live collection/refund/shipping operations remain disabled unless separately configured and approved. The UI must never represent a screenshot, UTR, or button click as verified collection.
+Status: functionally complete in Fast Development Mode.
 
-## Milestone 4 — Customers and reports
+- `/admin/inventory` product/variant stock directory
+- Bounded search, stock-state filters and cursor pagination
+- Available, reserved, on-hand, damaged, non-resellable and low-stock threshold visibility
+- Server-authoritative transactional adjustment with reason/note and negative-availability prevention
+- Bounded immutable movement history using the existing report contract
 
-- Tenant customer directory and account status controls
-- Customer details using minimum necessary PII
-- Existing sales, inventory, customer, order, and fulfillment reports
-- Export flows only where backend authorization and bounded generation already exist
+## Milestone 4 — Orders and customers
 
-## Milestone 5 — Shop configuration and team
+Status: functionally complete in Fast Development Mode.
 
-- Store identity, contact details, policies, maintenance mode, and checkout preferences
-- Shipping zones and fulfillment settings
-- Payment-method configuration
-- Owner-only invitations, member roles, disable/reactivate, and ownership safeguards
-- Support ticket workspace
+- `/admin/orders` and `/admin/orders/:id` directory, filters, immutable snapshot detail, pricing, delivery, timeline, notes and supported audited transitions
+- `/admin/customers` and `/admin/customers/:id` directory, search, pagination, statistics, addresses, order history and guarded disable/reactivate actions
+- Minimum necessary PII; historical and verified financial records remain read-only
 
-Every mutation needs existing permission checks, validation, confirmation for consequential actions, and audit visibility.
+## Milestone 5 — Payments and reconciliation
 
-## Milestone 6 — Subscription and platform billing
+Status: functionally complete in Fast Development Mode.
 
-- Current plan and entitlement usage
-- Subscription lifecycle and upgrade/downgrade information
-- Platform invoices, ledger, and payment records
-- Read-only fee and commission explanations
+- `/admin/payments` verified transaction directory, client-side bounded search/filtering and reconciliation exceptions
+- `/admin/payments/review` Direct UPI evidence queue with explicit unverified-evidence warnings
+- Approval requires an independent bank-receipt attestation, exact integer-paise amount, verified recipient and notes
+- Rejection and exception resolution require audited reasons; provider events, deduplication and final payment state remain server-owned
 
-Merchant order revenue must remain visually and semantically separate from EStore platform billing and revenue.
+## Milestone 6 — Shipping, returns and refunds
 
-## Milestone 7 — Final Shop Admin quality pass
+Status: functionally complete in Fast Development Mode.
 
-- Cross-module integration and regression suite
+- `/admin/shipments`, `/admin/shipments/new` and `/admin/shipments/:id` directories, paid-order creation, tracking detail and server-validated transitions
+- `/admin/returns` and `/admin/returns/:id` return review, product inspection/disposition and refund history
+- Gateway and Direct UPI refund operations retain server-side idempotency, captured/returned-value limits and transactional inventory safeguards
+- Live Cashfree, Razorpay and Shiprocket operations were not activated
+
+## Milestone 7 — Store configuration and team
+
+Status: functionally complete in Fast Development Mode.
+
+- `/admin/settings` manages backend-supported business identity, contact/address details, storefront visibility, maintenance messaging, checkout preferences and existing tenant-owned logo/banner media references.
+- Payment, shipping and return settings use their existing tenant APIs. Direct UPI evidence remains unverified until the shop independently checks the bank receipt; platform fees are not deducted from customer payments.
+- `/admin/team` is owner-only and provides bounded member listing, invitations, role changes and deactivation through `/tenant/members`. Backend ownership safeguards, last-owner protection and session revocation remain authoritative.
+- The current backend does not persist storefront colors, social links or shop-level media uploads, so the client does not fabricate these controls. Member reactivation is also unavailable because no supported tenant endpoint exists.
+
+## Milestone 8 — Subscription, platform billing and support
+
+Status: functionally complete in Fast Development Mode.
+
+- `/admin/subscription` combines the immutable current subscription snapshot, plan entitlements and publication-quota usage in a read-only view.
+- `/admin/billing` exposes tenant-scoped outstanding balance, daily fees, commissions/reversals, immutable ledger entries and invoice/statement line items. Platform billing is explicitly separate from customer payment collection.
+- `/admin/support` and `/admin/support/:id` provide ticket creation, bounded search/filtering, detail, conversation history and replies with tenant isolation.
+- Tenant self-service plan changes, full subscription history, invoice-by-ID retrieval and tenant-controlled support status transitions are intentionally absent because the backend exposes no such contracts.
+- No live provider credentials, external notifications, subscription mutations or financial side effects were activated.
+
+## Milestone 9 — Final audit
+
+- Remaining Milestone 2 actual-Chrome media selection/upload cases
+- Remaining product/category/variant/pending-media unsaved-navigation branches
+- Cross-module desktop/mobile responsive matrix
+- Complete browser action smoke coverage for payment approval/rejection, shipment creation/transitions, return inspection and refund confirmations using isolated disposable fixtures
+- Re-run the M5/M6 desktop/mobile route smoke when the local MongoDB process can bind and self-connect outside the current restricted execution environment; automated integration safeguards passed in the replica-set harness
+- Recheck the development-only TanStack Query cancellation warning observed during rapid route teardown; no failed API request or user-visible defect was observed
+- Complete M7/M8 desktop/mobile browser action smoke when the preserved local MongoDB replica set can run outside the restricted execution environment; API contracts, production builds and focused integration safeguards are green
 - Accessibility and keyboard-only audit
-- Responsive browser matrix
-- Tenant/role abuse tests
-- Loading, error, empty, stale, and concurrency states
-- Production bundle and dependency review
-- Complete API-contract and operator documentation
+- Tenant/role abuse, concurrency and complete regression suite
+- Production bundle, dependency and operator-documentation review
 
 ## Cross-cutting acceptance rules
 
 - No route trusts a browser-supplied shop identifier.
 - Only the current tenant hostname and authenticated principal determine scope.
 - Financial values remain integer paise until display formatting.
-- Analytics remain read-only and use immutable financial/order history.
 - Inventory mutations use backend transactional services.
-- Future routes stay disabled until their milestone is implemented and tested.
+- Unverified payment evidence is never represented as collected revenue.
 - External providers remain disabled in automated and local-demo verification unless explicitly configured.
-# Milestone 2 status
-
-Shop Admin product, category, variant and media management is functionally implemented. Actual Chrome authentication/catalog workflows, representative cross-tenant browser denial, server-side two-tenant authorization, variant/media metadata persistence, a 42-case responsive traversal, and local HTTP measurements have now run. A confirmed 320 px horizontal-overflow defect was corrected and all seven affected routes passed browser recheck.
-
-The current verdict remains **B — Functionally Complete With Narrow Verification Limitations** because three requested viewport dimensions were substituted during the matrix and Chrome file-selection plus several dirty-navigation branches remain browser-unverified. Inventory is displayed read-only; inventory mutations remain explicitly reserved for Milestone 3. See `PHASE11_SHOP_ADMIN_M2_CATALOG.md` for exact evidence and limitations.
-

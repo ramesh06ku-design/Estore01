@@ -47,6 +47,9 @@ describe('Phase 4 HTTP security', () => {
     expect((await request(app).get('/api/v1/tenant/admin/orders').set('host', 'orders-a.localhost').set('authorization', `Bearer ${customerA.token}`)).status).toBe(403);
     expect((await request(app).get('/api/v1/tenant/admin/orders').set('host', 'orders-b.localhost').set('authorization', `Bearer ${ownerA}`)).status).toBe(403);
     expect((await request(app).get('/api/v1/tenant/admin/orders?limit=101').set('host', 'orders-a.localhost').set('authorization', `Bearer ${ownerA}`)).status).toBe(400);
+    expect((await request(app).get('/api/v1/tenant/admin/catalog/inventory').set('host', 'orders-a.localhost')).status).toBe(401);
+    expect((await request(app).get('/api/v1/tenant/admin/catalog/inventory').set('host', 'orders-a.localhost').set('authorization', `Bearer ${customerA.token}`)).status).toBe(403);
+    expect((await request(app).get('/api/v1/tenant/admin/catalog/inventory').set('host', 'orders-b.localhost').set('authorization', `Bearer ${ownerA}`)).status).toBe(403);
     expect((await request(app).post('/api/v1/tenant/customer/cart/items').set('host', 'orders-a.localhost').set('authorization', `Bearer ${customerA.token}`).send({ productId: new Types.ObjectId().toString(), quantity: 0 })).status).toBe(400);
     expect((await request(app).post('/api/v1/tenant/customer/checkout/orders').set('host', 'orders-a.localhost').set('authorization', `Bearer ${customerA.token}`).send(checkout)).body.error.code).toBe('IDEMPOTENCY_KEY_REQUIRED');
 
@@ -60,6 +63,14 @@ describe('Phase 4 HTTP security', () => {
     await cartService.add(shopA.id, customerA.id, { productId: product.id, quantity: 1 });
     const customerPrincipal = { subject: customerA.id, role: 'customer' as const, shopId: shopA.id, sessionId: new Types.ObjectId().toString() };
     const order = await orderService.place(shopA.id, customerA.id, 'security-order-key', checkout, customerPrincipal, { requestId: 'security-order', actor: customerPrincipal, shopId: shopA.id });
+
+    const inventoryList = await request(app).get('/api/v1/tenant/admin/catalog/inventory?search=Secure&stock=in_stock').set('host', 'orders-a.localhost').set('authorization', `Bearer ${ownerA}`);
+    expect(inventoryList.status).toBe(200);
+    expect(inventoryList.body.data.items[0]).toMatchObject({ product: { name: 'Secure Product' }, availableStock: 1 });
+    expect((await request(app).get('/api/v1/tenant/admin/catalog/inventory').set('host', 'orders-b.localhost').set('authorization', `Bearer ${ownerB}`)).body.data.items).toHaveLength(0);
+    const searchedOrders = await request(app).get(`/api/v1/tenant/admin/orders?search=${encodeURIComponent(order.orderNumber.slice(0, 8))}`).set('host', 'orders-a.localhost').set('authorization', `Bearer ${ownerA}`);
+    expect(searchedOrders.status).toBe(200);
+    expect(searchedOrders.body.data.items[0].orderNumber).toBe(order.orderNumber);
 
     const ownDetail = await request(app).get(`/api/v1/tenant/customer/orders/${order.id}`).set('host', 'orders-a.localhost').set('authorization', `Bearer ${customerA.token}`);
     expect(ownDetail.status).toBe(200);

@@ -10,6 +10,7 @@ import { categoryService } from "./categories/category.service.js";
 import { catalogService } from "./products/catalog.service.js";
 import {
   inventoryAdjustmentSchema,
+  inventoryListSchema,
   productListSchema,
   productPatchSchema,
   productWriteSchema,
@@ -47,6 +48,12 @@ adminCatalogRouter.post(
     );
     res.status(201).json({ success: true, data: x });
   }),
+);
+adminCatalogRouter.get(
+  "/inventory",
+  asyncHandler(async (req, res) =>
+    res.json({ success: true, data: await catalogService.inventory(req.tenant!.shopId, inventoryListSchema.parse(req.query)) }),
+  ),
 );
 adminCatalogRouter.get(
   "/categories",
