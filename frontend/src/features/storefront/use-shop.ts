@@ -10,7 +10,14 @@ export interface ShopContextData {
     slug: string;
     name: string;
     status: 'active' | 'suspended';
+    description?: string;
+    contactEmail?: string;
+    contactPhone?: string;
+    supportEmail?: string;
+    supportPhone?: string;
+    policies?: { privacy?: string; terms?: string; shipping?: string; returns?: string };
   };
+  media?: { logo?: { _id: string; deliveryUrl?: string; mimeType?: string } | null };
 }
 
 export function usePublicShop() {

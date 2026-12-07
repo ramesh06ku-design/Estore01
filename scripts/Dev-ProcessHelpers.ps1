@@ -4,6 +4,11 @@ function Get-EStoreDevPaths {
   param([Parameter(Mandatory)][string]$ScriptsDirectory)
 
   $projectRoot = (Resolve-Path -LiteralPath (Split-Path -Parent $ScriptsDirectory)).Path
+  $configPath = Join-Path $ScriptsDirectory 'dev-config.json'
+  $config = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json
+  foreach ($name in 'mongoPort','backendPort','frontendPort') {
+    if ([int]$config.$name -lt 1 -or [int]$config.$name -gt 65535) { throw "Invalid development port in $configPath`: $name" }
+  }
   $backend = Join-Path $projectRoot 'backend'
   $frontend = Join-Path $projectRoot 'frontend'
   $runtime = Join-Path $backend '.cache\dev-runtime'
@@ -12,6 +17,13 @@ function Get-EStoreDevPaths {
     Backend = $backend
     Frontend = $frontend
     Runtime = $runtime
+    ConfigFile = $configPath
+    MongoPort = [int]$config.mongoPort
+    BackendPort = [int]$config.backendPort
+    FrontendPort = [int]$config.frontendPort
+    ReplicaSet = [string]$config.replicaSet
+    DatabaseName = [string]$config.database
+    TenantSlug = [string]$config.tenantSlug
     StateFile = Join-Path $runtime 'processes.json'
     MongoExe = Join-Path $backend '.cache\mongodb-binaries\mongod-x64-win32-7.0.24.exe'
     MongoData = Join-Path $backend '.cache\local-demo-mongodb'
@@ -21,13 +33,18 @@ function Get-EStoreDevPaths {
     FrontendOutLog = Join-Path $runtime 'frontend.out.log'
     FrontendErrorLog = Join-Path $runtime 'frontend.error.log'
     NodeExe = (Get-Command node.exe -ErrorAction Stop).Source
-    MongoUri = 'mongodb://127.0.0.1:27017/estore_local_demo?replicaSet=rs0'
+    MongoUri = "mongodb://127.0.0.1:$($config.mongoPort)/$($config.database)?replicaSet=$($config.replicaSet)"
+    MongoDirectUri = "mongodb://127.0.0.1:$($config.mongoPort)/admin?directConnection=true"
+    BackendHealthUrl = "http://127.0.0.1:$($config.backendPort)/api/v1/health"
+    BackendReadyUrl = "http://127.0.0.1:$($config.backendPort)/api/v1/health/ready"
+    FrontendHealthUrl = "http://127.0.0.1:$($config.frontendPort)/platform/login"
   }
 }
 
 function Initialize-EStoreRuntime {
   param([Parameter(Mandatory)]$Paths)
   New-Item -ItemType Directory -Path $Paths.Runtime -Force | Out-Null
+  New-Item -ItemType Directory -Path $Paths.MongoData -Force | Out-Null
 }
 
 function Rotate-EStoreLog {
@@ -70,8 +87,9 @@ function Test-EStoreTcpPort {
 }
 
 function Test-EStoreFrontendIdentity {
+  param([Parameter(Mandatory)]$Paths)
   try {
-    $response = Invoke-WebRequest -Uri 'http://127.0.0.1:5173/platform/login' -UseBasicParsing -TimeoutSec 3 -ErrorAction Stop
+    $response = Invoke-WebRequest -Uri $Paths.FrontendHealthUrl -UseBasicParsing -TimeoutSec 3 -ErrorAction Stop
     return $response.StatusCode -eq 200 -and $response.Content -match '<title>EStore Website</title>'
   } catch { return $false }
 }
@@ -123,7 +141,7 @@ function Test-EStoreProcessKind {
       $expectedExe = [IO.Path]::GetFullPath($Paths.MongoExe)
       $exeMatches = $executable -and ([IO.Path]::GetFullPath($executable) -eq $expectedExe)
       $dataMatches = $command -match [regex]::Escape($Paths.MongoData) -or $command -match '(?i)\.\\\.cache\\local-demo-mongodb(?:\s|"|$)'
-      $commandMatches = $dataMatches -and $command -match '(?i)--replSet\s+rs0'
+      $commandMatches = $dataMatches -and $command -match "(?i)--replSet\s+$([regex]::Escape($Paths.ReplicaSet))(?:\s|`"|$)" -and $command -match "(?i)--port\s+$($Paths.MongoPort)(?:\s|`"|$)"
       return $exeMatches -and $commandMatches
     }
     'backend' {
@@ -162,6 +180,41 @@ const uri = process.argv[1];
   Push-Location $Paths.Backend
   try {
     & $Paths.NodeExe -e $script $Paths.MongoUri 2>$null | Out-Null
+    return $LASTEXITCODE -eq 0
+  } finally { Pop-Location }
+}
+
+function Initialize-EStoreMongoReplicaSet {
+  param([Parameter(Mandatory)]$Paths)
+  $script = @'
+const mongoose = require('mongoose');
+const uri = process.argv[1];
+const setName = process.argv[2];
+const memberHost = process.argv[3];
+(async () => {
+  await mongoose.connect(uri, { serverSelectionTimeoutMS: 3000 });
+  try {
+    const status = await mongoose.connection.db.admin().command({ replSetGetStatus: 1 });
+    const config = (await mongoose.connection.db.admin().command({ replSetGetConfig: 1 })).config;
+    if (config._id !== setName) throw new Error(`Expected replica set ${setName}, found ${config._id}`);
+    if (config.members.length !== 1) throw new Error('Local development expects a single-member replica set');
+    if (config.members[0].host !== memberHost) {
+      config.version += 1;
+      config.members[0].host = memberHost;
+      await mongoose.connection.db.admin().command({ replSetReconfig: config, force: true });
+    }
+  } catch (error) {
+    if (error?.code !== 94 && error?.codeName !== 'NotYetInitialized') throw error;
+    await mongoose.connection.db.admin().command({
+      replSetInitiate: { _id: setName, members: [{ _id: 0, host: memberHost }] },
+    });
+  }
+  await mongoose.disconnect();
+})().catch((error) => { console.error(error.message); process.exit(1); });
+'@
+  Push-Location $Paths.Backend
+  try {
+    & $Paths.NodeExe -e $script $Paths.MongoDirectUri $Paths.ReplicaSet "127.0.0.1:$($Paths.MongoPort)"
     return $LASTEXITCODE -eq 0
   } finally { Pop-Location }
 }
@@ -313,13 +366,14 @@ function Get-EStoreServiceRootPid {
 }
 
 function Get-EStoreUrls {
+  param([Parameter(Mandatory)]$Paths)
   @(
-    'Platform:              http://localhost:5173/platform/login',
-    'Demo storefront:       http://demo-store.localhost:5173/',
-    'Shop Admin:            http://demo-store.localhost:5173/admin/login',
-    'Customer login:        http://demo-store.localhost:5173/login',
-    'Customer registration: http://demo-store.localhost:5173/register',
-    'Backend health:        http://127.0.0.1:4000/api/v1/health',
-    'Backend readiness:     http://127.0.0.1:4000/api/v1/health/ready'
+    "Platform:              http://localhost:$($Paths.FrontendPort)/platform/login",
+    "Demo storefront:       http://$($Paths.TenantSlug).localhost:$($Paths.FrontendPort)/",
+    "Shop Admin:            http://$($Paths.TenantSlug).localhost:$($Paths.FrontendPort)/admin/login",
+    "Customer login:        http://$($Paths.TenantSlug).localhost:$($Paths.FrontendPort)/login",
+    "Customer registration: http://$($Paths.TenantSlug).localhost:$($Paths.FrontendPort)/register",
+    "Backend health:        $($Paths.BackendHealthUrl)",
+    "Backend readiness:     $($Paths.BackendReadyUrl)"
   )
 }

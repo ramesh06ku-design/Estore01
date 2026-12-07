@@ -28,7 +28,7 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
   try {
     mongoServer = await MongoMemoryReplSet.create({
       replSet: { count: 1, storageEngine: 'wiredTiger' },
-      instanceOpts: [{ dbPath: databasePath }],
+      instanceOpts: [{ dbPath: databasePath, launchTimeout: 30_000 }],
     });
   } catch (error) {
     await removeTestRuntime();

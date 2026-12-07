@@ -1,13 +1,62 @@
+/* eslint-disable @typescript-eslint/no-base-to-string -- FormData values are narrowed at the URL boundary */
 import { Menu, Search, ShoppingBag, UserRound, X } from 'lucide-react';
-import { useState } from 'react';
-import { Link, Outlet } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { ErrorState } from '@/components/feedback/error-state';
 import { Skeleton } from '@/components/feedback/skeleton';
+import { useCart, useCategories } from '@/features/storefront/storefront-data';
 import { usePublicShop } from '@/features/storefront/use-shop';
+import { useAuth } from '@/services/auth/auth-provider';
 
-export function StorefrontLayout() {
-  const [menuOpen, setMenuOpen] = useState(false);
-  const shop = usePublicShop();
-  if (shop.isError) return <main className="mx-auto max-w-xl p-8"><ErrorState title="Store unavailable" message={shop.error instanceof Error ? shop.error.message : 'Unable to load this store'} onRetry={() => void shop.refetch()} /></main>;
-  return <div className="min-h-screen bg-white text-slate-950"><header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur"><div className="mx-auto flex h-16 max-w-7xl items-center gap-4 px-4 sm:px-6"><button type="button" className="rounded-lg p-2 hover:bg-slate-100 md:hidden" aria-label="Open store menu" onClick={() => setMenuOpen(true)}><Menu className="size-5" /></button><Link to="/" className="min-w-0 text-lg font-bold tracking-tight">{shop.isLoading ? <Skeleton className="h-6 w-32" /> : shop.data?.shop.name}</Link><nav className="ml-8 hidden items-center gap-6 text-sm font-medium text-slate-600 md:flex"><Link className="hover:text-slate-950" to="/">Home</Link></nav><div className="ml-auto flex items-center gap-1"><button type="button" className="rounded-lg p-2.5 text-slate-600 hover:bg-slate-100" aria-label="Search products"><Search className="size-5" /></button><Link to="/login" className="rounded-lg p-2.5 text-slate-600 hover:bg-slate-100" aria-label="Customer account"><UserRound className="size-5" /></Link><Link to="/account/cart" className="rounded-lg p-2.5 text-slate-600 hover:bg-slate-100" aria-label="Shopping cart"><ShoppingBag className="size-5" /></Link></div></div></header>{menuOpen && <div className="fixed inset-0 z-50 md:hidden"><button type="button" className="absolute inset-0 bg-slate-950/40" aria-label="Close store menu" onClick={() => setMenuOpen(false)} /><nav className="relative h-full w-72 bg-white p-5 shadow-xl"><div className="flex items-center justify-between"><p className="font-bold">{shop.data?.shop.name}</p><button type="button" onClick={() => setMenuOpen(false)} className="rounded-lg p-2 hover:bg-slate-100" aria-label="Close store menu"><X className="size-5" /></button></div><div className="mt-8 space-y-2"><Link to="/" onClick={() => setMenuOpen(false)} className="block rounded-lg px-3 py-2 font-medium hover:bg-slate-100">Home</Link><Link to="/login" onClick={() => setMenuOpen(false)} className="block rounded-lg px-3 py-2 font-medium hover:bg-slate-100">My account</Link></div></nav></div>}<main><Outlet /></main><footer className="mt-16 border-t border-slate-200 bg-slate-50"><div className="mx-auto flex max-w-7xl flex-col justify-between gap-3 px-4 py-8 text-sm text-slate-500 sm:flex-row sm:px-6"><p>© {new Date().getFullYear()} {shop.data?.shop.name ?? 'EStore Website'}</p><p>Secure commerce powered by EStore Website</p></div></footer></div>;
+function StoreBrand({ name, logoUrl }: { name?: string; logoUrl?: string }) {
+  return <Link to="/" className="sf-brand" aria-label={`${name ?? 'Store'} home`}>
+    {logoUrl ? <img src={logoUrl} alt="" /> : null}<span>{name ?? <Skeleton className="h-6 w-28" />}</span>
+  </Link>;
+}
+
+function MenuLinks({ categories, close }: { categories: Array<{_id:string;name:string}>; close?:()=>void }) {
+  return <>
+    <NavLink to="/" end onClick={close} className="sf-nav-link">Home</NavLink>
+    <NavLink to="/products" end onClick={close} className="sf-nav-link">All products</NavLink>
+    {categories.map(category=><Link key={category._id} to={`/products?categoryId=${category._id}`} onClick={close} className="sf-nav-link">{category.name}</Link>)}
+  </>;
+}
+
+function PolicyLinks({ policies }: { policies?: Record<string,string|undefined> }) {
+  const available=Object.entries(policies??{}).filter((entry):entry is [string,string]=>Boolean(entry[1]?.trim()));
+  if(!available.length)return null;
+  return <div><p className="sf-footer-title">Policies</p><div className="sf-footer-links">{available.map(([key,value])=><a key={key} href={`data:text/plain;charset=utf-8,${encodeURIComponent(value)}`} target="_blank" rel="noreferrer">{key[0]?.toUpperCase()}{key.slice(1)}</a>)}</div></div>;
+}
+
+export function StorefrontLayout(){
+  const[menuOpen,setMenuOpen]=useState(false);const[searchOpen,setSearchOpen]=useState(false);const drawer=useRef<HTMLElement>(null);
+  const shop=usePublicShop();const categories=useCategories();const cart=useCart();const{sessions}=useAuth();const navigate=useNavigate();
+  const count=cart.data?.lines.reduce((total,line)=>total+line.quantity,0)??0;const categoryItems=categories.data?.items??[];const data=shop.data;
+  useEffect(()=>{if(!menuOpen)return;const previous=document.body.style.overflow;document.body.style.overflow='hidden';drawer.current?.querySelector<HTMLElement>('button,a')?.focus();const key=(event:KeyboardEvent)=>{if(event.key==='Escape')setMenuOpen(false);if(event.key==='Tab'&&drawer.current){const focusable=[...drawer.current.querySelectorAll<HTMLElement>('button,a')];const start=focusable[0],end=focusable.at(-1);if(event.shiftKey&&document.activeElement===start){event.preventDefault();end?.focus()}else if(!event.shiftKey&&document.activeElement===end){event.preventDefault();start?.focus()}}};document.addEventListener('keydown',key);return()=>{document.body.style.overflow=previous;document.removeEventListener('keydown',key)}},[menuOpen]);
+  if(shop.isError)return <main className="sf-container sf-section"><ErrorState title="Store unavailable" message={shop.error.message} onRetry={()=>void shop.refetch()}/></main>;
+  const accountPath=sessions.customer?'/account':'/login';const cartPath=sessions.customer?'/account/cart':'/login';const contactEmail=data?.shop.supportEmail??data?.shop.contactEmail;const contactPhone=data?.shop.supportPhone??data?.shop.contactPhone;
+  return <div className="storefront">
+    <header className="sf-header">
+      <div className="sf-container sf-header-row">
+        <button type="button" className="sf-icon-button sf-menu-action" onClick={()=>setMenuOpen(true)} aria-label="Open navigation" aria-expanded={menuOpen}><Menu className="sf-icon"/></button>
+        <StoreBrand name={data?.shop.name} logoUrl={data?.media?.logo?.deliveryUrl}/>
+        <nav className="sf-nav sf-desktop-nav" aria-label="Primary navigation"><MenuLinks categories={categoryItems}/></nav>
+        <div className="sf-actions">
+          <button type="button" onClick={()=>setSearchOpen(value=>!value)} className="sf-icon-button" aria-label="Search products" aria-expanded={searchOpen}><Search className="sf-icon"/></button>
+          <Link to={accountPath} className="sf-icon-button sf-account-action" aria-label={sessions.customer?'Customer account':'Sign in'}><UserRound className="sf-icon"/></Link>
+          <Link to={cartPath} className="sf-icon-button sf-cart-link" aria-label={`Shopping cart, ${count} ${count===1?'item':'items'}`}><ShoppingBag className="sf-icon"/>{count>0?<span className="sf-cart-count">{count>99?'99+':count}</span>:null}</Link>
+        </div>
+      </div>
+      {searchOpen?<div className="sf-search"><form className="sf-container" role="search" onSubmit={event=>{event.preventDefault();const query=new FormData(event.currentTarget).get('q')?.toString().trim();void navigate(query?`/products?search=${encodeURIComponent(query)}`:'/products')}}><label className="sr-only" htmlFor="store-search">Search this store</label><input id="store-search" autoFocus name="q" className="sf-input" placeholder="Search products"/><button className="sf-button sf-button-primary">Search</button></form></div>:null}
+      {categoryItems.length?<div className="sf-category-strip"><nav className="sf-container sf-category-scroll" aria-label="Product categories"><Link to="/products">All</Link>{categoryItems.map(category=><Link key={category._id} to={`/products?categoryId=${category._id}`}>{category.name}</Link>)}</nav></div>:null}
+    </header>
+    {menuOpen?<><button className="sf-drawer-backdrop" onClick={()=>setMenuOpen(false)} aria-label="Close navigation"/><nav ref={drawer} className="sf-drawer" aria-label="Mobile navigation" aria-modal="true"><div className="sf-drawer-head"><StoreBrand name={data?.shop.name} logoUrl={data?.media?.logo?.deliveryUrl}/><button type="button" className="sf-icon-button" onClick={()=>setMenuOpen(false)} aria-label="Close navigation"><X className="sf-icon"/></button></div><div className="sf-drawer-nav"><MenuLinks categories={categoryItems} close={()=>setMenuOpen(false)}/></div><div className="sf-drawer-actions"><Link className="sf-button sf-button-secondary" to={accountPath}><UserRound className="sf-icon"/>Account</Link><Link className="sf-button sf-button-primary" to={cartPath}><ShoppingBag className="sf-icon"/>Cart {count?`(${count})`:''}</Link></div></nav></>:null}
+    <main id="main-content"><Outlet/></main>
+    <footer className="sf-footer"><div className="sf-container sf-footer-grid">
+      <div className="sf-footer-brand"><StoreBrand name={data?.shop.name} logoUrl={data?.media?.logo?.deliveryUrl}/>{data?.shop.description?<p className="mt-4 text-sm leading-6 text-white/70">{data.shop.description}</p>:null}</div>
+      <div><p className="sf-footer-title">Shop</p><div className="sf-footer-links"><Link to="/products">All products</Link>{categoryItems.slice(0,6).map(category=><Link key={category._id} to={`/products?categoryId=${category._id}`}>{category.name}</Link>)}</div></div>
+      <div><p className="sf-footer-title">Customer care</p><div className="sf-footer-links"><Link to={accountPath}>My account</Link><Link to={sessions.customer?'/account/orders':'/login'}>Orders</Link><Link to={sessions.customer?'/account/returns':'/login'}>Returns</Link>{contactEmail?<a href={`mailto:${contactEmail}`}>{contactEmail}</a>:null}{contactPhone?<a href={`tel:${contactPhone}`}>{contactPhone}</a>:null}</div></div>
+      <PolicyLinks policies={data?.shop.policies}/>
+    </div><div className="sf-footer-bottom"><div className="sf-container">© {new Date().getFullYear()} {data?.shop.name??'Store'}. All rights reserved.</div></div></footer>
+  </div>;
 }

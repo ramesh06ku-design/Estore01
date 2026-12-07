@@ -217,7 +217,9 @@ export function createPaymentService(providers: PaymentProviders = { cashfree: c
         await attempt.save();
         await OrderModel.updateOne({ _id: order._id }, { $set: { paymentAttemptReference: attempt.id } });
         await recordAuditEvent({ ...audit, actor, shopId, action: 'payment.initiated', targetType: 'payment_attempt', targetId: attempt.id, metadata: { method } });
-        return { attempt, paymentSessionId: result.paymentSessionId };
+        return { attempt, paymentSessionId: result.paymentSessionId, widget: method === 'cashfree_upi'
+          ? { provider: 'cashfree', mode: env.CASHFREE_ENVIRONMENT === 'production' ? 'production' : 'sandbox' }
+          : { provider: 'razorpay', keyId: env.RAZORPAY_KEY_ID, orderId: result.providerOrderId, amountPaise: order.totalPaise, currency: 'INR', name: customer.displayName, email: customer.emailNormalized, phone: order.deliveryAddress.phone } };
       } catch (error) {
         if (attempt.status !== 'manual_resolution') await PaymentAttemptModel.updateOne({ _id: attempt._id }, { $set: { status: 'failed', failureCode: 'PROVIDER_ERROR', failureMessage: 'Payment provider request failed' } });
         throw error;

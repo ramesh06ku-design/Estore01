@@ -6,9 +6,9 @@ $ErrorActionPreference = 'Stop'
 $paths = Get-EStoreDevPaths -ScriptsDirectory $PSScriptRoot
 
 $definitions = @(
-  @{ Name = 'MongoDB'; Kind = 'mongo'; Port = 27017; Health = $null },
-  @{ Name = 'Backend'; Kind = 'backend'; Port = 4000; Health = 'http://127.0.0.1:4000/api/v1/health' },
-  @{ Name = 'Frontend'; Kind = 'frontend'; Port = 5173; Health = 'http://127.0.0.1:5173/platform/login' }
+  @{ Name = 'MongoDB'; Kind = 'mongo'; Port = $paths.MongoPort; Health = $null },
+  @{ Name = 'Backend'; Kind = 'backend'; Port = $paths.BackendPort; Health = $paths.BackendHealthUrl },
+  @{ Name = 'Frontend'; Kind = 'frontend'; Port = $paths.FrontendPort; Health = $paths.FrontendHealthUrl }
 )
 
 $rows = foreach ($definition in $definitions) {
@@ -23,8 +23,8 @@ $rows = foreach ($definition in $definitions) {
   } else { $false }
 
   if (-not $info -and $healthy) {
-    if ($definition.Kind -eq 'frontend') { $verified = Test-EStoreFrontendIdentity }
-    elseif ($definition.Kind -eq 'backend') { $verified = (Test-EStoreHttp 'http://127.0.0.1:4000/api/v1/health/ready') }
+    if ($definition.Kind -eq 'frontend') { $verified = Test-EStoreFrontendIdentity -Paths $paths }
+    elseif ($definition.Kind -eq 'backend') { $verified = (Test-EStoreHttp $paths.BackendReadyUrl) }
     elseif ($definition.Kind -eq 'mongo') { $verified = $true }
   }
 
@@ -44,9 +44,9 @@ $rows = foreach ($definition in $definitions) {
 $rows | Format-Table -AutoSize -Wrap
 Write-Host ''
 Write-Host "MongoDB writable rs0 primary: $((Test-EStoreMongoPrimary -Paths $paths))"
-Write-Host "Backend health:              $((Test-EStoreHttp 'http://127.0.0.1:4000/api/v1/health'))"
-Write-Host "Backend readiness:           $((Test-EStoreHttp 'http://127.0.0.1:4000/api/v1/health/ready'))"
-Write-Host "Frontend HTTP:               $((Test-EStoreHttp 'http://127.0.0.1:5173/platform/login'))"
+Write-Host "Backend health:              $((Test-EStoreHttp $paths.BackendHealthUrl))"
+Write-Host "Backend readiness:           $((Test-EStoreHttp $paths.BackendReadyUrl))"
+Write-Host "Frontend HTTP:               $((Test-EStoreHttp $paths.FrontendHealthUrl))"
 Write-Host ''
 Write-Host 'Application URLs:' -ForegroundColor Cyan
-Get-EStoreUrls | ForEach-Object { Write-Host "  $_" }
+Get-EStoreUrls -Paths $paths | ForEach-Object { Write-Host "  $_" }

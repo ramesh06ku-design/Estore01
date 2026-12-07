@@ -2,6 +2,19 @@ import mongoose, { Schema, model, type InferSchemaType, type Model } from 'mongo
 
 const { models } = mongoose;
 
+const savedAddressSchema = new Schema({
+  label: { type: String, required: true, trim: true, maxlength: 40 },
+  recipientName: { type: String, required: true, trim: true, maxlength: 120 },
+  phone: { type: String, required: true, trim: true, maxlength: 20 },
+  line1: { type: String, required: true, trim: true, maxlength: 200 },
+  line2: { type: String, trim: true, maxlength: 200 },
+  city: { type: String, required: true, trim: true, maxlength: 100 },
+  state: { type: String, required: true, trim: true, maxlength: 100 },
+  postalCode: { type: String, required: true, trim: true, match: /^\d{6}$/ },
+  countryCode: { type: String, enum: ['IN'], default: 'IN', required: true },
+  isDefault: { type: Boolean, default: false, required: true },
+}, { _id: true, strict: 'throw' });
+
 const customerSchema = new Schema({
   shopId: { type: Schema.Types.ObjectId, required: true, ref: 'Shop' },
   emailNormalized: { type: String, required: true, trim: true, lowercase: true, maxlength: 254 },
@@ -11,6 +24,8 @@ const customerSchema = new Schema({
   emailVerifiedAt: { type: Date },
   passwordChangedAt: { type: Date },
   lastLoginAt: { type: Date },
+  phone: { type: String, trim: true, maxlength: 20 },
+  savedAddresses: { type: [savedAddressSchema], default: [] },
 }, { timestamps: true, strict: 'throw', optimisticConcurrency: true });
 
 customerSchema.index({ shopId: 1, emailNormalized: 1 }, { unique: true, name: 'unique_customer_email_per_shop' });

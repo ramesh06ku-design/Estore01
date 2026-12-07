@@ -11,6 +11,12 @@ import type { ShopSettingsInput } from './shop-settings.validation.js';
 const safeFields = 'name slug description logoMediaId bannerMediaId contactEmail contactPhone supportEmail supportPhone businessAddress storefrontVisible maintenanceMode maintenanceMessage policies currency timezone checkoutPreferences createdAt updatedAt';
 async function media(shopId: string, id?: string | null) { if (!id) return null; const asset = await MediaAssetModel.findOne({ _id: id, shopId, status: 'ready' }).select('_id deliveryUrl mimeType width height').lean(); if (!asset) throw new AppError(409, 'Media reference is not a ready asset owned by this shop', 'SHOP_MEDIA_INVALID'); return asset; }
 export const shopSettingsService = {
+  async publicGet(shopId: string) {
+    const shop = await ShopModel.findById(shopId).select('name slug description logoMediaId contactEmail contactPhone supportEmail supportPhone policies').lean();
+    if (!shop) throw new AppError(404, 'Shop not found', 'SHOP_NOT_FOUND');
+    const logo = await media(shopId, shop.logoMediaId ? String(shop.logoMediaId) : null);
+    return { shop, media: { logo } };
+  },
   async get(shopId: string) { const [shop, shipping, payment] = await Promise.all([ShopModel.findById(shopId).select(safeFields).lean(), ShopShippingSettingsModel.findOne({ shopId }).select('shippingEnabled defaultShippingChargePaise freeShippingThresholdPaise minimumOrderValuePaise storePickup configurationRevision').lean(), ShopPaymentSettingsModel.findOne({ shopId }).select('directUpiEnabled directUpiPayeeName cashfreeUpiEnabled razorpayEnabled').lean()]); if (!shop) throw new AppError(404, 'Shop not found', 'SHOP_NOT_FOUND'); const [logo, banner] = await Promise.all([media(shopId, shop.logoMediaId ? String(shop.logoMediaId) : null), media(shopId, shop.bannerMediaId ? String(shop.bannerMediaId) : null)]); return { shop, media: { logo, banner }, references: { shipping, payment } }; },
   async update(shopId: string, input: ShopSettingsInput, actor: AuthPrincipal, audit: AuditContext) {
     await Promise.all([media(shopId, input.logoMediaId), media(shopId, input.bannerMediaId)]);

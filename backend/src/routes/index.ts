@@ -18,6 +18,7 @@ import { adminShopSettingsRouter } from '../modules/shop-settings/shop-settings.
 import { platformAdminDashboardRouter } from '../modules/platform-admin/platform-admin.routes.js';
 import { platformBillingRouter, tenantBillingRouter } from '../modules/billing/billing.routes.js';
 import { platformAuditRouter, platformOperationsRouter, platformSettingsRouter, platformSupportRouter, tenantSupportRouter } from '../modules/platform-operations/platform-operations.routes.js';
+import { customerSelfServiceRouter } from '../modules/customers/customer-self-service.routes.js';
 
 const router = Router();
 
@@ -52,6 +53,7 @@ router.use('/tenant/members', shopMemberRouter);
 router.use('/tenant/admin/catalog', adminCatalogRouter);
 router.use('/tenant/storefront', storefrontRouter);
 router.use('/tenant/customer', customerCommerceRouter);
+router.use('/tenant/customer', customerSelfServiceRouter);
 router.use('/tenant/admin/orders', adminOrderRouter);
 router.use('/tenant/admin/shipping', adminShippingRouter);
 router.use('/tenant/admin/shipments', adminShipmentRouter);

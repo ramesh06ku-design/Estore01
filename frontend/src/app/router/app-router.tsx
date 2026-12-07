@@ -268,11 +268,17 @@ const CustomerAccountPage = lazy(() =>
     default: module.CustomerAccountPage,
   })),
 );
-const CartFoundationPage = lazy(() =>
-  import("@/features/storefront/cart-foundation-page").then((module) => ({
-    default: module.CartFoundationPage,
-  })),
-);
+const CatalogPage = lazy(() => import("@/features/storefront/storefront-pages").then((module) => ({ default: module.CatalogPage })));
+const StorefrontProductDetailPage = lazy(() => import("@/features/storefront/storefront-pages").then((module) => ({ default: module.ProductDetailPage })));
+const CartPage = lazy(() => import("@/features/storefront/storefront-pages").then((module) => ({ default: module.CartPage })));
+const CheckoutPage = lazy(() => import("@/features/storefront/checkout-page").then((module) => ({ default: module.CheckoutPage })));
+const CustomerOrderListPage = lazy(() => import("@/features/storefront/storefront-pages").then((module) => ({ default: module.OrderListPage })));
+const CustomerOrderDetailPage = lazy(() => import("@/features/storefront/customer-order-detail-page").then((module) => ({ default: module.CustomerOrderDetailPage })));
+const CustomerReturnListPage = lazy(() => import("@/features/storefront/return-list-page").then((module) => ({ default: module.ReturnListPage })));
+const CustomerReturnCreatePage = lazy(() => import("@/features/storefront/storefront-pages").then((module) => ({ default: module.ReturnCreatePage })));
+const CustomerReturnDetailPage = lazy(() => import("@/features/storefront/return-detail-page").then((module) => ({ default: module.ReturnDetailPage })));
+const AccountSettingsPage = lazy(() => import("@/features/storefront/account-settings-page").then((module) => ({ default: module.AccountSettingsPage })));
+const PaymentExperiencePage = lazy(() => import("@/features/storefront/payment-experience-page").then((module) => ({ default: module.PaymentExperiencePage })));
 const AccessDeniedPage = lazy(() =>
   import("@/features/shared/access-denied-page").then((module) => ({
     default: module.AccessDeniedPage,
@@ -384,6 +390,8 @@ export function AppRouter() {
               </Route>
               <Route element={<StorefrontLayout />}>
                 <Route index element={<StorefrontHomePage />} />
+                <Route path="products" element={<CatalogPage />} />
+                <Route path="products/:slug" element={<StorefrontProductDetailPage />} />
                 <Route
                   element={
                     <ProtectedRoute
@@ -395,7 +403,15 @@ export function AppRouter() {
                 >
                   <Route path="account" element={<CustomerAccountLayout />}>
                     <Route index element={<CustomerAccountPage />} />
-                    <Route path="cart" element={<CartFoundationPage />} />
+                    <Route path="settings" element={<AccountSettingsPage />} />
+                    <Route path="cart" element={<CartPage />} />
+                    <Route path="checkout" element={<CheckoutPage />} />
+                    <Route path="orders" element={<CustomerOrderListPage />} />
+                    <Route path="orders/:id" element={<CustomerOrderDetailPage />} />
+                    <Route path="returns" element={<CustomerReturnListPage />} />
+                    <Route path="returns/new" element={<CustomerReturnCreatePage />} />
+                    <Route path="returns/:id" element={<CustomerReturnDetailPage />} />
+                    <Route path="payments/:attemptId" element={<PaymentExperiencePage />} />
                   </Route>
                 </Route>
               </Route>

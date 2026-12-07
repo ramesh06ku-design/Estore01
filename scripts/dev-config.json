@@ -1,0 +1,8 @@
+{
+  "mongoPort": 27017,
+  "backendPort": 4010,
+  "frontendPort": 5173,
+  "replicaSet": "rs0",
+  "database": "estore_local_demo",
+  "tenantSlug": "demo-store"
+}

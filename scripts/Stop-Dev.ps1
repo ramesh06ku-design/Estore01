@@ -37,43 +37,50 @@ function Resolve-ServiceRoot {
   return Get-EStoreServiceRootPid -ListenerProcessId $listenerPid -Kind $Kind -Paths $paths
 }
 
-$frontendRoot = Resolve-ServiceRoot -Name frontend -Port 5173 -Kind frontend -HealthUri 'http://127.0.0.1:5173/platform/login'
+$frontendRoot = Resolve-ServiceRoot -Name frontend -Port $paths.FrontendPort -Kind frontend -HealthUri $paths.FrontendHealthUrl
 if ($frontendRoot) {
-  Stop-EStoreProcessTree -RootProcessId $frontendRoot -Kind frontend -Paths $paths -Port 5173
-  if (-not (Wait-EStoreCondition -TimeoutSeconds $TimeoutSeconds -Description 'frontend port release' -Condition { -not (Test-EStoreTcpPort -Port 5173) })) {
-    throw 'Frontend port 5173 was not released.'
+  Stop-EStoreProcessTree -RootProcessId $frontendRoot -Kind frontend -Paths $paths -Port $paths.FrontendPort
+  if (-not (Wait-EStoreCondition -TimeoutSeconds $TimeoutSeconds -Description 'frontend port release' -Condition { -not (Test-EStoreTcpPort -Port $paths.FrontendPort) })) {
+    throw "Frontend port $($paths.FrontendPort) was not released."
   }
   Write-Host 'Stopped the EStore frontend.' -ForegroundColor Green
 } else { Write-Host 'EStore frontend is not running.' }
 $state.services.Remove('frontend')
 Save-EStoreDevState -Paths $paths -State $state
 
-$backendRoot = Resolve-ServiceRoot -Name backend -Port 4000 -Kind backend -HealthUri 'http://127.0.0.1:4000/api/v1/health'
+$backendRoot = Resolve-ServiceRoot -Name backend -Port $paths.BackendPort -Kind backend -HealthUri $paths.BackendHealthUrl
 if ($backendRoot) {
-  Stop-EStoreProcessTree -RootProcessId $backendRoot -Kind backend -Paths $paths -Port 4000
-  if (-not (Wait-EStoreCondition -TimeoutSeconds $TimeoutSeconds -Description 'backend port release' -Condition { -not (Test-EStoreTcpPort -Port 4000) })) {
-    throw 'Backend port 4000 was not released.'
+  Stop-EStoreProcessTree -RootProcessId $backendRoot -Kind backend -Paths $paths -Port $paths.BackendPort
+  if (-not (Wait-EStoreCondition -TimeoutSeconds $TimeoutSeconds -Description 'backend port release' -Condition { -not (Test-EStoreTcpPort -Port $paths.BackendPort) })) {
+    throw "Backend port $($paths.BackendPort) was not released."
   }
   Write-Host 'Stopped the EStore backend.' -ForegroundColor Green
 } else { Write-Host 'EStore backend is not running.' }
 $state.services.Remove('backend')
 Save-EStoreDevState -Paths $paths -State $state
 
-$mongoPid = Get-EStorePortOwnerPid -Port 27017
+$mongoPid = Get-EStorePortOwnerPid -Port $paths.MongoPort
+if (-not $mongoPid -and $state.services.ContainsKey('mongo')) {
+  $trackedMongoPid = [int]$state.services.mongo.rootPid
+  if ($trackedMongoPid -gt 0) {
+    $trackedMongo = Get-EStoreProcessInfo -ProcessId $trackedMongoPid
+    if ($trackedMongo -and (Test-EStoreProcessKind -ProcessInfo $trackedMongo -Kind mongo -Paths $paths)) { $mongoPid = $trackedMongoPid }
+  }
+}
 if ($mongoPid) {
   $mongoInfo = Get-EStoreProcessInfo -ProcessId $mongoPid
   if (-not (Test-EStoreProcessKind -ProcessInfo $mongoInfo -Kind mongo -Paths $paths)) {
-    throw "Refusing to stop PID $mongoPid on port 27017 because it is not the EStore demo MongoDB instance."
+    throw "Refusing to stop PID $mongoPid on port $($paths.MongoPort) because it is not the EStore demo MongoDB instance."
   }
   if (-not (Invoke-EStoreMongoShutdown -Paths $paths)) {
     throw 'MongoDB rejected the supported admin shutdown command. It was not force-killed.'
   }
-  if (-not (Wait-EStoreCondition -TimeoutSeconds $TimeoutSeconds -Description 'MongoDB port release' -Condition { -not (Test-EStoreTcpPort -Port 27017) })) {
-    throw 'MongoDB shutdown was requested but port 27017 was not released. It was not force-killed.'
+  if (-not (Wait-EStoreCondition -TimeoutSeconds $TimeoutSeconds -Description 'MongoDB port release' -Condition { -not (Test-EStoreTcpPort -Port $paths.MongoPort) })) {
+    throw "MongoDB shutdown was requested but port $($paths.MongoPort) was not released. It was not force-killed."
   }
   Write-Host 'Gracefully stopped the EStore MongoDB replica-set member.' -ForegroundColor Green
-} elseif (Test-EStoreTcpPort -Port 27017) {
-  throw 'MongoDB is reachable on port 27017, but its PID is unavailable. It was not force-killed; run this script from a normal PowerShell session with process visibility.'
+} elseif (Test-EStoreTcpPort -Port $paths.MongoPort) {
+  throw "MongoDB is reachable on port $($paths.MongoPort), but its PID is unavailable. It was not force-killed; run this script from a normal PowerShell session with process visibility."
 } else { Write-Host 'EStore MongoDB is not running.' }
 $state.services.Remove('mongo')
 Save-EStoreDevState -Paths $paths -State $state

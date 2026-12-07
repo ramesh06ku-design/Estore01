@@ -3,6 +3,7 @@ import { createShopSchema, optionalShopStatusReasonSchema, shopStatusReasonSchem
 import { shopService } from './shop.service.js';
 import { platformAdminService } from '../platform-admin/platform-admin.service.js';
 import { platformShopListSchema } from '../platform-admin/platform-admin.validation.js';
+import { shopSettingsService } from '../shop-settings/shop-settings.service.js';
 
 export async function createShop(req: Request, res: Response): Promise<void> {
   const input = createShopSchema.parse(req.body);
@@ -36,5 +37,9 @@ export function transitionShop(action: 'approve' | 'reject' | 'suspend' | 'react
 }
 
 export async function getCurrentShop(req: Request, res: Response): Promise<void> {
-  res.json({ success: true, data: { shop: req.tenant } });
+  const presentation = await shopSettingsService.publicGet(req.tenant!.shopId);
+  res.json({ success: true, data: {
+    shop: { ...req.tenant, ...presentation.shop, shopId: req.tenant!.shopId },
+    media: presentation.media,
+  } });
 }

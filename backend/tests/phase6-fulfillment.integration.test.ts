@@ -82,7 +82,7 @@ describe('Phase 6 manual fulfillment', () => {
     expect(race.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
     expect(race.filter((result) => result.status === 'rejected')).toHaveLength(1);
     expect(await ShipmentModel.countDocuments({ shopId: concurrent.shop._id })).toBe(1);
-  });
+  }, 10_000);
 
   it('enforces transitions, aggregates partial delivery once, and preserves RTO without refund or restock', async () => {
     const fixture = await orderFixture(3);

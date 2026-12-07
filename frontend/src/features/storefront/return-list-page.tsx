@@ -1,0 +1,7 @@
+import { Link } from 'react-router-dom';
+import { Box } from 'lucide-react';
+import { ErrorState } from '@/components/feedback/error-state';
+import { EmptyState } from '@/components/feedback/empty-state';
+import { Skeleton } from '@/components/feedback/skeleton';
+import { date, useReturns } from './storefront-data';
+export function ReturnListPage(){const returns=useReturns();if(returns.isLoading)return <Skeleton className="h-64 rounded-2xl"/>;if(returns.isError)return <ErrorState title="Returns unavailable" message={returns.error.message} onRetry={()=>void returns.refetch()}/>;return <div><h1 className="text-3xl font-black text-[#24394d]">Returns & refunds</h1><div className="mt-6 space-y-3">{returns.data?.items.length?returns.data.items.map(item=><Link to={`/account/returns/${item._id}`} key={item._id} className="block rounded-[1.75rem] border bg-white p-5 shadow-sm transition hover:-translate-y-0.5"><div className="flex justify-between gap-3"><div><p className="font-black">{item.reason}</p><p className="text-sm text-slate-500">Requested {date(item.createdAt)}</p></div><span className="text-sm font-bold capitalize text-[#40566D]">{item.status.replaceAll('_',' ')}</span></div><p className="mt-3 text-sm capitalize">Refund: {item.refundStatus.replaceAll('_',' ')}</p></Link>):<EmptyState icon={Box} title="No returns" description="Eligible delivered orders can be returned from order details."/>}</div></div>}
