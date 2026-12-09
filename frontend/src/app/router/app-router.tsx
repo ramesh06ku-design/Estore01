@@ -268,8 +268,8 @@ const CustomerAccountPage = lazy(() =>
     default: module.CustomerAccountPage,
   })),
 );
-const CatalogPage = lazy(() => import("@/features/storefront/storefront-pages").then((module) => ({ default: module.CatalogPage })));
-const StorefrontProductDetailPage = lazy(() => import("@/features/storefront/storefront-pages").then((module) => ({ default: module.ProductDetailPage })));
+const CatalogPage = lazy(() => import("@/features/storefront/catalog-page").then((module) => ({ default: module.CatalogPage })));
+const StorefrontProductDetailPage = lazy(() => import("@/features/storefront/product-detail-page").then((module) => ({ default: module.ProductDetailPage })));
 const CartPage = lazy(() => import("@/features/storefront/storefront-pages").then((module) => ({ default: module.CartPage })));
 const CheckoutPage = lazy(() => import("@/features/storefront/checkout-page").then((module) => ({ default: module.CheckoutPage })));
 const CustomerOrderListPage = lazy(() => import("@/features/storefront/storefront-pages").then((module) => ({ default: module.OrderListPage })));
