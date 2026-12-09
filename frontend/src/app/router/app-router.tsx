@@ -270,7 +270,7 @@ const CustomerAccountPage = lazy(() =>
 );
 const CatalogPage = lazy(() => import("@/features/storefront/catalog-page").then((module) => ({ default: module.CatalogPage })));
 const StorefrontProductDetailPage = lazy(() => import("@/features/storefront/product-detail-page").then((module) => ({ default: module.ProductDetailPage })));
-const CartPage = lazy(() => import("@/features/storefront/storefront-pages").then((module) => ({ default: module.CartPage })));
+const CartPage = lazy(() => import("@/features/storefront/cart-page").then((module) => ({ default: module.CartPage })));
 const CheckoutPage = lazy(() => import("@/features/storefront/checkout-page").then((module) => ({ default: module.CheckoutPage })));
 const CustomerOrderListPage = lazy(() => import("@/features/storefront/storefront-pages").then((module) => ({ default: module.OrderListPage })));
 const CustomerOrderDetailPage = lazy(() => import("@/features/storefront/customer-order-detail-page").then((module) => ({ default: module.CustomerOrderDetailPage })));
@@ -401,18 +401,22 @@ export function AppRouter() {
                     />
                   }
                 >
-                  <Route path="account" element={<CustomerAccountLayout />}>
-                    <Route index element={<CustomerAccountPage />} />
-                    <Route path="settings" element={<AccountSettingsPage />} />
-                    <Route path="cart" element={<CartPage />} />
-                    <Route path="checkout" element={<CheckoutPage />} />
-                    <Route path="orders" element={<CustomerOrderListPage />} />
-                    <Route path="orders/:id" element={<CustomerOrderDetailPage />} />
-                    <Route path="returns" element={<CustomerReturnListPage />} />
-                    <Route path="returns/new" element={<CustomerReturnCreatePage />} />
-                    <Route path="returns/:id" element={<CustomerReturnDetailPage />} />
-                    <Route path="payments/:attemptId" element={<PaymentExperiencePage />} />
-                  </Route>
+                  
+<Route path="account/checkout" element={<CheckoutPage />} />
+
+<Route path="account" element={<CustomerAccountLayout />}>
+  <Route index element={<CustomerAccountPage />} />
+  <Route path="settings" element={<AccountSettingsPage />} />
+  <Route path="cart" element={<CartPage />} />
+  <Route path="orders" element={<CustomerOrderListPage />} />
+  <Route path="orders/:id" element={<CustomerOrderDetailPage />} />
+  <Route path="returns" element={<CustomerReturnListPage />} />
+  <Route path="returns/new" element={<CustomerReturnCreatePage />} />
+  <Route path="returns/:id" element={<CustomerReturnDetailPage />} />
+  <Route path="payments/:attemptId" element={<PaymentExperiencePage />} />
+</Route>
+
+
                 </Route>
               </Route>
               <Route

@@ -9,7 +9,19 @@ export interface Variant { _id: string; sku: string; optionValues: Record<string
 export interface ProductDetail extends ProductSummary { description?: string; tags?: string[]; variants: Variant[]; media: Media[]; availableStock: number }
 export interface Category { _id:string; name:string; slug:string; description?:string; parentId?:string|null; media?:Media[] }
 export interface Page<T> { items:T[]; nextCursor:string|null }
-export interface CartLine { id:string; productId:string; variantId?:string; quantity:number; name:string; sku?:string; optionValues:Record<string,string>; unitPricePaise:number; lineTotalPaise:number }
+
+export interface CartLine {
+  id: string;
+  productId: string;
+  variantId?: string;
+  quantity: number;
+  name: string;
+  sku?: string;
+  optionValues: Record<string, string>;
+  thumbnailUrl?: string | null;
+  unitPricePaise: number;
+  lineTotalPaise: number;
+}
 export interface Cart { id:string|null; lines:CartLine[]; subtotalPaise:number; expiresAt:string|null }
 export interface Address { recipientName:string; phone:string; line1:string; line2?:string; city:string; state:string; postalCode:string; countryCode:'IN' }
 export interface Order { _id:string; orderNumber:string; status:string; paymentStatus:string; fulfillmentStatus:string; paymentMethod:string; paymentAttemptReference?:string; lines:Array<{_id:string;name:string;sku?:string;quantity:number;unitPricePaise:number;lineTotalPaise:number}>; subtotalPaise:number;shippingPaise:number;discountPaise:number;taxPaise:number;totalPaise:number;deliveryAddress:Address;createdAt:string;timeline?:Array<{status:string;note?:string;createdAt:string}> }
