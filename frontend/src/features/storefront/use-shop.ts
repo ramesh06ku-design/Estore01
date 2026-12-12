@@ -17,7 +17,19 @@ export interface ShopContextData {
     supportPhone?: string;
     policies?: { privacy?: string; terms?: string; shipping?: string; returns?: string };
   };
-  media?: { logo?: { _id: string; deliveryUrl?: string; mimeType?: string } | null };
+  media?: {
+  logo?: {
+    _id: string;
+    deliveryUrl?: string;
+    mimeType?: string;
+  } | null;
+
+  banner?: {
+    _id: string;
+    deliveryUrl?: string;
+    mimeType?: string;
+  } | null;
+};
 }
 
 export function usePublicShop() {

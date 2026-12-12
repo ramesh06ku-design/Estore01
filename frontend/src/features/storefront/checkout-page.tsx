@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type SubmitEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -9,6 +9,8 @@ import {
   Store,
   MapPin,
   AlertCircle,
+  Package,
+  ShoppingBag,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/feedback/toast';
@@ -66,13 +68,53 @@ const addressFields = [
 
 type Quote={serviceable:boolean;methods:Array<{method:'delivery'|'store_pickup';chargePaise:number}>;unserviceableReason?:{message:string}};
 
+
+function CheckoutProductImage({
+  src,
+  name,
+}: {
+  src?: string | null;
+  name: string;
+}) {
+  const [failedSrc, setFailedSrc] =
+    useState<string | null>(null);
+
+  return (
+    <div className="sf-checkout-product-image">
+      {src && failedSrc !== src ? (
+        <img
+          src={src}
+          alt={name}
+          loading="lazy"
+          decoding="async"
+          onError={() => setFailedSrc(src)}
+        />
+      ) : (
+        <Package
+          size={26}
+          strokeWidth={1.5}
+          aria-hidden="true"
+        />
+      )}
+    </div>
+  );
+}
+
+
 export function CheckoutPage(){
   const cart=useCart();
   const methods=usePaymentMethods();
   const profile=useCustomerProfile();
   const{authorizedRequest}=useAuth();
   const{notify}=useToast();
-  const navigate=useNavigate();
+  const navigate = useNavigate();
+
+const checkoutLock = useRef(false);
+
+const checkoutAttempt = useRef<{
+  key: string;
+  fingerprint: string;
+} | null>(null);
   
 const [addressDraft, setAddressDraft] =
   useState<Address | null>(null);
@@ -133,22 +175,189 @@ function selectAddress(id: string) {
     onError:(error)=>notify(error instanceof Error?error.message:'Unable to quote shipping','error'),
   });
   const checkout=useMutation({
-    mutationFn:()=>authorizedRequest<Order>('customer','/tenant/customer/checkout/orders',{method:'POST',headers:{'Idempotency-Key':crypto.randomUUID()},body:{deliveryAddress:address,shippingMethod,paymentMethod}}),
-    onSuccess:async(order)=>{
-      try{
-        const payment=await authorizedRequest<{attempt:{_id:string};upiUri?:string;qrDataUrl?:string;paymentSessionId?:string}>('customer',`/tenant/customer/orders/${order._id}/payments`,{method:'POST',headers:{'Idempotency-Key':crypto.randomUUID()},body:{method:paymentMethod}});
+    mutationFn: () => {
+  const payload = {
+    deliveryAddress: address,
+    shippingMethod,
+    paymentMethod,
+  };
+
+  const fingerprint = JSON.stringify(payload);
+
+  if (
+    !checkoutAttempt.current ||
+    checkoutAttempt.current.fingerprint !== fingerprint
+  ) {
+    checkoutAttempt.current = {
+      key: crypto.randomUUID(),
+      fingerprint,
+    };
+  }
+
+  return authorizedRequest<Order>(
+    'customer',
+    '/tenant/customer/checkout/orders',
+    {
+      method: 'POST',
+      headers: {
+        'Idempotency-Key': checkoutAttempt.current.key,
+      },
+      body: payload,
+    }
+  );
+},
+    onSuccess: async (order) => {
+  checkoutAttempt.current = null;
+
+  try {
+        const payment=await authorizedRequest<{attempt:{_id:string};upiUri?:string;qrDataUrl?:string;paymentSessionId?:string}>('customer',`/tenant/customer/orders/${order._id}/payments`,{method:'POST',
+         headers: {
+  'Idempotency-Key': `checkout-payment:${order._id}`,
+},body: {
+  method: order.paymentMethod,
+}});
         void navigate(`/account/payments/${payment.attempt._id}`,{state:payment});
       }catch(error){
         notify(error instanceof Error?error.message:'Order created; payment initiation failed','error');
         void navigate(`/account/orders/${order._id}`);
       }
     },
-    onError:(error)=>notify(error instanceof Error?error.message:'Checkout failed','error'),
+    onError: (error) => {
+  notify(
+    error instanceof Error
+      ? error.message
+      : 'Unable to confirm your order.',
+    'error'
+  );
+},
   });
   const availableMethods=methods.data?.filter(method=>method.available)??[];
-  function submit(event:FormEvent){event.preventDefault();checkout.mutate()}
+
+const cartLines = cart.data?.lines ?? [];
+
+const totalItems = cartLines.reduce(
+  (total, line) => total + line.quantity,
+  0
+);
+
+const subtotalPaise =
+  cart.data?.subtotalPaise ?? 0;
+
+const selectedShippingOption =
+  quote?.serviceable
+    ? quote.methods.find(
+        method => method.method === shippingMethod
+      )
+    : undefined;
+
+const shippingPaise =
+  selectedShippingOption?.chargePaise;
+
+const estimatedTotalPaise =
+  subtotalPaise + (shippingPaise ?? 0);
+
+  
+async function submit(event: SubmitEvent<HTMLFormElement>) {
+  event.preventDefault();
+
+  if (
+    checkoutLock.current ||
+    checkout.isPending ||
+    quoteRequest.isPending
+  ) {
+    return;
+  }
+
+  if (
+    cart.isLoading ||
+    cart.isError ||
+    !cart.data?.lines.length
+  ) {
+    notify(
+      'Your cart is empty or unavailable.',
+      'error'
+    );
+    return;
+  }
+
+  if (
+    !address.recipientName.trim() ||
+    !address.line1.trim() ||
+    !address.city.trim() ||
+    !address.state.trim()
+  ) {
+    notify(
+      'Please complete your delivery address.',
+      'error'
+    );
+    return;
+  }
+
+  const normalizedPhone = address.phone
+    .trim()
+    .replace(/[\s-]/g, '');
+
+  if (!/^(?:\+91)?[6-9]\d{9}$/.test(normalizedPhone)) {
+    notify(
+      'Please enter a valid Indian mobile number.',
+      'error'
+    );
+    return;
+  }
+
+  if (!/^[1-9]\d{5}$/.test(address.postalCode)) {
+    notify(
+      'Please enter a valid 6-digit PIN code.',
+      'error'
+    );
+    return;
+  }
+
+  if (
+    !quote?.serviceable ||
+    !quote.methods.some(
+      method => method.method === shippingMethod
+    )
+  ) {
+    notify(
+      'Please check and select a valid shipping option.',
+      'error'
+    );
+    return;
+  }
+
+  if (
+    methods.isLoading ||
+    methods.isError ||
+    !availableMethods.some(
+      method => method.method === paymentMethod
+    )
+  ) {
+    notify(
+      'Please select an available payment method.',
+      'error'
+    );
+    return;
+  }
+
+  checkoutLock.current = true;
+
+  try {
+    await checkout.mutateAsync();
+  } catch {
+    // Existing mutation onError handles the error.
+  } finally {
+    checkoutLock.current = false;
+  }
+}
+
   return <div className="sf-checkout-page grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
-    <form onSubmit={submit} className="space-y-6">
+    <form
+  onSubmit={event => {
+    void submit(event);
+  }}
+  className="space-y-6"
+>
       
 <header className="sf-checkout-header">
   <Link
@@ -553,56 +762,205 @@ function selectAddress(id: string) {
           )}
         </section>
 
-        <Button
-          type="submit"
-          className="w-full rounded-full"
-          loading={checkout.isPending}
-          disabled={
-            !cart.data?.lines.length ||
-            !availableMethods.some(
-              method => method.method === paymentMethod
-            ) ||
-            !quote?.serviceable ||
-            !quote?.methods.some(
-              method => method.method === shippingMethod
-            ) ||
-            quoteRequest.isPending ||
-            checkout.isPending
-          }
-        >
-          Place order securely
-        </Button>
+        
+<Button
+  type="submit"
+  className="sf-checkout-place-order"
+  loading={checkout.isPending}
+  disabled={
+    cart.isLoading ||
+    cart.isError ||
+    !cart.data?.lines.length ||
+    methods.isLoading ||
+    methods.isError ||
+    !availableMethods.some(
+      method => method.method === paymentMethod
+    ) ||
+    !quote?.serviceable ||
+    !quote?.methods.some(
+      method => method.method === shippingMethod
+    ) ||
+    quoteRequest.isPending ||
+    checkout.isPending
+  }
+>
+  <ShieldCheck className="size-5" />
+
+  {checkout.isPending
+    ? 'Processing your order...'
+    : 'Place order securely'}
+</Button>
+
+{checkout.isError && (
+  <div
+    role="alert"
+    className="mt-3 flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"
+  >
+    <AlertCircle className="size-5 shrink-0" />
+
+    <div>
+      <strong>Unable to confirm your order</strong>
+
+      <p className="mt-1">
+        Please check your order history before
+        placing another order. Your previous
+        request may have been processed.
+      </p>
+
+      <Link
+        to="/account/orders"
+        className="mt-2 inline-block font-semibold underline"
+      >
+        Check my orders
+      </Link>
+    </div>
+  </div>
+)}
 
       </form>
 
-      <aside className={`${panel} h-fit`}>
-        <h2 className="text-xl font-black">
-          Summary
-        </h2>
+      
+<aside className="sf-checkout-summary">
 
-        {cart.data?.lines.map(line => (
-          <div
-            key={line.id}
-            className="mt-4 flex justify-between gap-3 text-sm"
-          >
-            <span>
-              {line.quantity} × {line.name}
+  <div className="sf-checkout-summary-header">
+    <div>
+      <h2>Order summary</h2>
+      <p>
+        {totalItems} {totalItems === 1 ? 'item' : 'items'}
+        {' '}in your order
+      </p>
+    </div>
+
+    <div className="sf-checkout-summary-icon">
+      <ShoppingBag size={22} strokeWidth={1.7} />
+    </div>
+  </div>
+
+  <div className="sf-checkout-summary-products">
+
+    {cart.isLoading ? (
+      <p className="sf-checkout-summary-message">
+        Loading your order...
+      </p>
+    ) : cart.isError ? (
+      <div className="sf-checkout-summary-message">
+        Unable to load your cart.
+
+        <button
+          type="button"
+          onClick={() => void cart.refetch()}
+        >
+          Try again
+        </button>
+      </div>
+    ) : cartLines.length === 0 ? (
+      <p className="sf-checkout-summary-message">
+        Your cart is empty.
+      </p>
+    ) : (
+      cartLines.map(line => (
+        <div
+          key={line.id}
+          className="sf-checkout-summary-product"
+        >
+          <div className="sf-checkout-product-media">
+
+            <CheckoutProductImage
+              src={line.thumbnailUrl}
+              name={line.name}
+            />
+
+            <span className="sf-checkout-product-quantity">
+              {line.quantity}
             </span>
 
-            <strong>
-              {money(line.lineTotalPaise)}
-            </strong>
           </div>
-        ))}
 
-        <div className="mt-5 flex justify-between border-t pt-4">
-          <strong>Subtotal</strong>
+          <div className="sf-checkout-product-info">
+            <h3>{line.name}</h3>
 
-          <strong>
-            {money(cart.data?.subtotalPaise ?? 0)}
+            <p>
+              Qty: {line.quantity}
+            </p>
+          </div>
+
+          <strong className="sf-checkout-product-price">
+            {money(line.lineTotalPaise)}
           </strong>
         </div>
-      </aside>
+      ))
+    )}
 
+  </div>
+
+  <Link
+    to="/account/cart"
+    className="sf-checkout-edit-cart"
+  >
+    Edit shopping cart
+  </Link>
+
+  <div className="sf-checkout-price-breakdown">
+
+    <div className="sf-checkout-price-row">
+      <span>Subtotal</span>
+      <strong>
+        {cart.data ? money(subtotalPaise) : '—'}
+      </strong>
+    </div>
+
+    <div className="sf-checkout-price-row">
+      <span>
+        {selectedShippingOption?.method === 'store_pickup'
+          ? 'Store pickup'
+          : 'Shipping'}
+      </span>
+
+      {shippingPaise === undefined ? (
+        <small>Not calculated</small>
+      ) : shippingPaise === 0 ? (
+        <strong className="sf-checkout-free">
+          FREE
+        </strong>
+      ) : (
+        <strong>{money(shippingPaise)}</strong>
+      )}
+    </div>
+
+  </div>
+
+  <div
+    className="sf-checkout-total"
+    aria-live="polite"
+  >
+    <div>
+      <h3>Estimated total</h3>
+      <small>INR</small>
+    </div>
+
+    <strong>
+      {cart.data && shippingPaise !== undefined
+        ? money(estimatedTotalPaise)
+        : '—'}
+    </strong>
+  </div>
+
+  <p className="sf-checkout-total-note">
+    Final pricing, applicable taxes and discounts
+    are verified when your order is placed.
+  </p>
+
+  <div className="sf-checkout-summary-secure">
+    <ShieldCheck size={22} strokeWidth={1.7} />
+
+    <div>
+      <strong>Secure checkout</strong>
+      <p>
+        Your order details are verified by the server.
+      </p>
+    </div>
+  </div>
+
+</aside>
     </div>;
 }

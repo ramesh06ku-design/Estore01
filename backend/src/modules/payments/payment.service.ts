@@ -174,8 +174,100 @@ export function createPaymentService(providers: PaymentProviders = { cashfree: c
       if (order.paymentMethod !== method) throw new AppError(409, 'Payment method does not match checkout', 'PAYMENT_METHOD_MISMATCH');
       const existing = await PaymentAttemptModel.findOne({ shopId, customerId, orderId, idempotencyKey: key }).select('+paymentSessionId');
       if (existing) {
-        if (existing.method !== method) throw new AppError(409, 'Idempotency key conflict', 'IDEMPOTENCY_KEY_CONFLICT');
-        return { attempt: existing, paymentSessionId: existing.paymentSessionId, upiUri: existing.upiSnapshot?.upiUri };
+  if (existing.method !== method) {
+    throw new AppError(
+      409,
+      'Idempotency key conflict',
+      'IDEMPOTENCY_KEY_CONFLICT'
+    );
+  }
+
+  if (existing.status === 'initiating') {
+    throw new AppError(
+      409,
+      'Payment initiation is still in progress.',
+      'PAYMENT_INITIATION_IN_PROGRESS'
+    );
+  }
+
+  if (
+    existing.status === 'failed' ||
+    existing.status === 'rejected' ||
+    existing.status === 'manual_resolution'
+  ) {
+    throw new AppError(
+      409,
+      'This payment attempt cannot be resumed. Please check your order status.',
+      'PAYMENT_ATTEMPT_NOT_RESUMABLE'
+    );
+  }
+        if (
+  existing.method === 'cashfree_upi' &&
+  existing.status === 'pending' &&
+  existing.paymentSessionId
+) {
+  return {
+    attempt: existing,
+    paymentSessionId: existing.paymentSessionId,
+    widget: {
+      provider: 'cashfree',
+      mode:
+        env.CASHFREE_ENVIRONMENT === 'production'
+          ? 'production'
+          : 'sandbox',
+    },
+  };
+}
+
+if (
+  existing.method === 'razorpay' &&
+  existing.status === 'pending' &&
+  existing.providerOrderId
+) {
+  const customer = await CustomerModel.findOne({
+    _id: customerId,
+    shopId,
+  }).lean();
+
+  if (!customer) {
+    throw new AppError(
+      404,
+      'Customer not found',
+      'CUSTOMER_NOT_FOUND'
+    );
+  }
+
+  return {
+    attempt: existing,
+    paymentSessionId: existing.paymentSessionId,
+    widget: {
+      provider: 'razorpay',
+      keyId: env.RAZORPAY_KEY_ID,
+      orderId: existing.providerOrderId,
+      amountPaise: existing.amountPaise,
+      currency: 'INR',
+      name: customer.displayName,
+      email: customer.emailNormalized,
+      phone: order.deliveryAddress.phone,
+    },
+  };
+}
+        const upiUri = existing.upiSnapshot?.upiUri;
+
+return {
+  attempt: existing,
+  paymentSessionId: existing.paymentSessionId,
+  upiUri,
+  ...(existing.method === 'direct_upi' && upiUri
+    ? {
+        qrDataUrl: await QRCode.toDataURL(upiUri, {
+          errorCorrectionLevel: 'M',
+          margin: 1,
+          width: 320,
+        }),
+      }
+    : {}),
+};
       }
       const settings = await getSettings(shopId);
       if (method === 'cashfree_upi' && (!settings.cashfreeUpiEnabled || env.CASHFREE_ENABLED !== 'true')) throw new AppError(503, 'Cashfree UPI is unavailable', 'PAYMENT_METHOD_DISABLED');

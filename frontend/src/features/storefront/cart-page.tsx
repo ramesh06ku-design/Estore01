@@ -360,10 +360,45 @@ export function CartPage() {
               </strong>
             </div>
 
-            <div className="sf-cart-summary-row">
-              <span>Shipping</span>
-              <small>At checkout</small>
-            </div>
+            {/* Coupon code */}
+<div className="sf-cart-coupon">
+  <label htmlFor="cart-coupon">
+    Have a coupon code?
+  </label>
+
+  <div className="sf-cart-coupon-field">
+    <input
+      id="cart-coupon"
+      type="text"
+      placeholder="Enter coupon code"
+      autoComplete="off"
+      disabled
+    />
+
+    <button type="button" disabled>
+      Apply
+    </button>
+  </div>
+
+  <small>
+    Coupon redemption is not available yet.
+  </small>
+</div>
+
+<div className="sf-cart-summary-row">
+  <span>Discount</span>
+  <small>Not applied</small>
+</div>
+
+<div className="sf-cart-summary-row">
+  <span>Shipping</span>
+  <small>At checkout</small>
+</div>
+
+<div className="sf-cart-summary-row">
+  <span>Applicable taxes</span>
+  <small>At checkout</small>
+</div>
 
             <div className="sf-cart-summary-divider" />
 

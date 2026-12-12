@@ -325,7 +325,13 @@ function PaymentForm({
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     try {
-      await save(state);
+      await save({
+  directUpiEnabled: state.directUpiEnabled,
+  directUpiId: state.directUpiId,
+  directUpiPayeeName: state.directUpiPayeeName,
+  cashfreeUpiEnabled: state.cashfreeUpiEnabled,
+  razorpayEnabled: state.razorpayEnabled,
+});
       setMessage(
         "Payment methods saved. Provider availability remains platform-controlled.",
       );
@@ -546,11 +552,11 @@ function ReturnForm({
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     try {
-      await save(state);
-      setMessage("Return and refund policy saved.");
-    } catch (err) {
-      setMessage(err instanceof Error ? err.message : "Save failed");
-    }
+  await save(state);
+  setMessage("Return and refund policy saved.");
+} catch (err) {
+  setMessage(err instanceof Error ? err.message : "Save failed");
+}
   }
   return (
     <Card className="p-5">
