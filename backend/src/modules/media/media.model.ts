@@ -2,7 +2,7 @@ import mongoose, { Schema, model, type InferSchemaType, type Model } from 'mongo
 
 const { models } = mongoose;
 const mediaSchema = new Schema({
-  shopId: { type: Schema.Types.ObjectId, required: true }, resourceType: { type: String, enum: ['product', 'category'], required: true }, resourceId: { type: Schema.Types.ObjectId, required: true },
+  shopId: { type: Schema.Types.ObjectId, required: true }, resourceType: { type: String,enum: ['product', 'category', 'shop_logo', 'shop_banner'], required: true }, resourceId: { type: Schema.Types.ObjectId, required: true },
   provider: { type: String, enum: ['development', 'cloudinary'], required: true }, providerPublicId: { type: String, required: true, unique: true },
   uploadTokenHash: { type: String, select: false }, status: { type: String, enum: ['pending', 'ready', 'deleting', 'deleted', 'cleanup_pending'], default: 'pending' },
   mimeType: { type: String }, bytes: { type: Number }, width: { type: Number }, height: { type: Number }, deliveryUrl: { type: String },

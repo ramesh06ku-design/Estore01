@@ -1,4 +1,8 @@
 /* eslint-disable @typescript-eslint/consistent-type-imports -- compact legacy service uses one inline model type */
+import {
+  OrderModel,
+  OrderReservationModel,
+} from '../orders/order.model.js';
 import mongoose, { Types, type FilterQuery, type SortOrder } from 'mongoose';
 import { AppError } from '../../common/errors/app-error.js';
 import { env } from '../../config/env.js';
@@ -9,6 +13,7 @@ import { InventoryItemModel, InventoryMovementModel } from '../inventory/invento
 import { claimPublishedProduct, getEntitlements, releasePublishedProduct } from '../plans/entitlement.service.js';
 import { ProductModel, ProductVariantModel, type Product } from './product.model.js';
 import { MediaAssetModel } from '../media/media.model.js';
+import { queueResourceMediaCleanup } from '../media/cleanup.service.js';
 import { claimSku, releaseSku, SkuClaimModel } from './sku-claim.model.js';
 import type { InventoryAdjustmentInput, InventoryListInput, ProductListInput, ProductPatchInput, ProductWriteInput, VariantInput, VariantPatchInput } from './product.validation.js';
 
@@ -18,6 +23,141 @@ function validateOptions(product:Product,values:Record<string,string>){for(const
 function escapeRegex(value:string){return value.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');}
 
 export const catalogService={
+    async deletePermanently(
+  shopId: string,
+  id: string,
+  actor: AuthPrincipal,
+  audit: AuditContext
+) {
+  const session = await mongoose.startSession();
+
+  try {
+    await session.withTransaction(async () => {
+      const product = await ProductModel.findOne({
+        _id: id,
+        shopId,
+      }).session(session);
+
+      if (!product) {
+        throw new AppError(
+          404,
+          'Product not found',
+          'PRODUCT_NOT_FOUND'
+        );
+      }
+
+      if (product.status !== 'archived') {
+        throw new AppError(
+          409,
+          'Archive the product before permanently deleting it',
+          'PRODUCT_ARCHIVE_REQUIRED'
+        );
+      }
+
+      const existingOrder = await OrderModel.exists({
+        shopId,
+        'lines.productId': id,
+      }).session(session);
+
+      if (existingOrder) {
+        throw new AppError(
+          409,
+          'Product has order history and must remain archived',
+          'PRODUCT_HAS_ORDERS'
+        );
+      }
+
+      const reservation = await OrderReservationModel.exists({
+        shopId,
+        productId: id,
+      }).session(session);
+
+      const inventoryHistory = await InventoryMovementModel.exists({
+        shopId,
+        productId: id,
+      }).session(session);
+
+      const existingStock = await InventoryItemModel.exists({
+        shopId,
+        productId: id,
+        $or: [
+          { stockOnHand: { $gt: 0 } },
+          { reservedStock: { $gt: 0 } },
+          { damagedStock: { $gt: 0 } },
+          { nonResellableStock: { $gt: 0 } },
+        ],
+      }).session(session);
+
+      if (reservation || inventoryHistory || existingStock) {
+        throw new AppError(
+          409,
+          'Product has stock, inventory history or reservations and must remain archived',
+          'PRODUCT_HAS_INVENTORY_HISTORY'
+        );
+      }
+
+      const queuedImages = await queueResourceMediaCleanup(
+        shopId,
+        'product',
+        id,
+        session
+      );
+
+      const variants = await ProductVariantModel.find({
+        shopId,
+        productId: id,
+      }).select('_id').session(session).lean();
+
+      await SkuClaimModel.deleteMany({
+        shopId,
+        $or: [
+          {
+            resourceType: 'product',
+            resourceId: id,
+          },
+          {
+            resourceType: 'variant',
+            resourceId: {
+              $in: variants.map(variant => variant._id),
+            },
+          },
+        ],
+      }).session(session);
+
+      await ProductVariantModel.deleteMany({
+        shopId,
+        productId: id,
+      }).session(session);
+
+      await InventoryItemModel.deleteMany({
+        shopId,
+        productId: id,
+      }).session(session);
+
+      await ProductModel.deleteOne({
+        _id: id,
+        shopId,
+        status: 'archived',
+      }).session(session);
+
+      await recordAuditEvent({
+        ...audit,
+        actor,
+        shopId,
+        action: 'product.permanently_deleted',
+        targetType: 'product',
+        targetId: id,
+        metadata: { queuedImages },
+      }, session);
+    });
+
+    return {
+      message: 'Product deleted. Image cleanup queued.',
+    };
+  } finally {
+    await session.endSession();
+  }
+},
  async create(shopId:string,input:ProductWriteInput,actor:AuthPrincipal,audit:AuditContext){await validateCategories(shopId,input.categoryIds);const session=await mongoose.startSession();try{let product!:InstanceType<typeof ProductModel>;await session.withTransaction(async()=>{const created=await ProductModel.create([{...input,shopId,status:'draft'}],{session});product=created[0]!;if(input.sku)await claimSku(shopId,input.sku,'product',product.id,session);await InventoryItemModel.create([{shopId,productId:product._id}],{session});await recordAuditEvent({...audit,actor,shopId,action:'product.created',targetType:'product',targetId:product.id},session);});return product;}finally{await session.endSession();}},
  async update(shopId:string,id:string,input:ProductPatchInput,actor:AuthPrincipal,audit:AuditContext){if(input.categoryIds)await validateCategories(shopId,input.categoryIds);const session=await mongoose.startSession();try{let product!:InstanceType<typeof ProductModel>;await session.withTransaction(async()=>{const found=await ProductModel.findOne({_id:id,shopId,status:{$ne:'archived'}}).session(session);if(!found)throw new AppError(404,'Product not found','PRODUCT_NOT_FOUND');if(input.sku&&input.sku.toUpperCase()!==found.sku){if(found.sku)await releaseSku(shopId,'product',id,session);await claimSku(shopId,input.sku,'product',id,session);}found.set(input);await found.save({session});await recordAuditEvent({...audit,actor,shopId,action:'product.updated',targetType:'product',targetId:id},session);product=found;});return product;}finally{await session.endSession();}},
  async transition(shopId:string,id:string,target:'published'|'unpublished'|'archived',actor:AuthPrincipal,audit:AuditContext){const session=await mongoose.startSession();try{let result!:InstanceType<typeof ProductModel>;await session.withTransaction(async()=>{const p=await ProductModel.findOne({_id:id,shopId}).session(session);if(!p||p.status==='archived')throw new AppError(404,'Product not found','PRODUCT_NOT_FOUND');if(target==='published'&&p.status!=='published'){const plan=await getEntitlements(shopId);await claimPublishedProduct(shopId,plan.limits!.publishedProducts,session);p.publishedAt=new Date();}if(p.status==='published'&&target!=='published')await releasePublishedProduct(shopId,session);if(target==='archived'){if(p.sku)await releaseSku(shopId,'product',id,session);const variants=await ProductVariantModel.find({shopId,productId:id,status:'active'}).select('_id').session(session).lean();await SkuClaimModel.deleteMany({shopId,resourceType:'variant',resourceId:{$in:variants.map(v=>v._id)}}).session(session);await ProductVariantModel.updateMany({shopId,productId:id},{$set:{status:'disabled'}},{session});p.archivedAt=new Date();}p.status=target;await p.save({session});await recordAuditEvent({...audit,actor,shopId,action:`product.${target}`,targetType:'product',targetId:id},session);result=p;});return result;}finally{await session.endSession();}},

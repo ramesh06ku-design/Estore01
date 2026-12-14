@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@/services/api/query-keys';
 import { useAuth } from '@/services/auth/auth-provider';
-import { createShop, getShopAudit, getShopDetail, getShops, setShopMemberStatus, setShopStatus } from './api';
+import { createShop, getShopAudit, getShopDetail, getShops, setShopMemberPassword, setShopMemberStatus, setShopStatus } from './api';
 import type { CreateShopInput, ShopDirectoryFilters } from './types';
 
 export function useShopDirectory(filters: ShopDirectoryFilters, cursor?: string) {
@@ -51,4 +51,23 @@ export function useMemberStatusMutation(shopId: string) {
   const { authorizedRequest } = useAuth();
   const invalidate = useInvalidateShopData(shopId);
   return useMutation({ mutationFn: (input: { memberId: string; status: 'active' | 'disabled'; reason: string }) => setShopMemberStatus(authorizedRequest, shopId, input.memberId, input.status, input.reason), onSuccess: invalidate });
+}
+
+export function useMemberPasswordMutation(shopId: string) {
+  const { authorizedRequest } = useAuth();
+  const invalidate = useInvalidateShopData(shopId);
+
+  return useMutation({
+    mutationFn: (input: {
+      memberId: string;
+      password: string;
+    }) =>
+      setShopMemberPassword(
+        authorizedRequest,
+        shopId,
+        input.memberId,
+        input.password
+      ),
+    onSuccess: invalidate,
+  });
 }

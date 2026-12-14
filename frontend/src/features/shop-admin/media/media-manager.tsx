@@ -6,6 +6,7 @@ import { queryKeys } from "@/services/api/query-keys";
 import { catalogApi } from "../catalog/api";
 import type { MediaAsset, MerchantRequest } from "../catalog/types";
 import { useUnsavedChanges } from "../shared/use-unsaved-changes";
+import { optimizeImage } from "./image-optimizer";
 
 const allowed = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
 type Selected = {
@@ -85,43 +86,72 @@ export function MediaManager({
     );
   }
   async function upload(index: number) {
-    const item = selected[index];
-    if (!item || item.state === "uploading") return;
-    setSelected((current) =>
-      current.map((x, i) => (i === index ? { ...x, state: "uploading" } : x)),
+  const item = selected[index];
+
+  if (!item || item.state === "uploading") return;
+
+  setSelected((current) =>
+    current.map((x, i) =>
+      i === index
+        ? { ...x, state: "uploading" }
+        : x
+    ),
+  );
+
+  try {
+    const optimizedFile = await optimizeImage(
+      item.file,
+      resourceType
     );
-    try {
-      const auth = await catalogApi.authorizeMedia(request, {
+
+    const auth = await catalogApi.authorizeMedia(
+      request,
+      {
         resourceType,
         resourceId,
         position: assets.length + index,
         primary: assets.length === 0 && index === 0,
-      });
-      await catalogApi.completeMedia(request, auth.mediaId, {
+      }
+    );
+
+    await catalogApi.completeMedia(
+      request,
+      auth.mediaId,
+      {
         uploadToken: auth.uploadToken,
-        contentBase64: await toBase64(item.file),
-        mimeType: item.file.type,
-      });
-      URL.revokeObjectURL(item.url);
-      setSelected((current) => current.filter((_, i) => i !== index));
-      await queryClient.invalidateQueries({
-        queryKey: queryKeys.shopAdminCatalog.all,
-      });
-      setMessage("Image uploaded and registered.");
-    } catch (error) {
-      setSelected((current) =>
-        current.map((x, i) =>
-          i === index
-            ? {
-                ...x,
-                state: "failed",
-                error: error instanceof Error ? error.message : "Upload failed",
-              }
-            : x,
-        ),
-      );
-    }
+        contentBase64: await toBase64(optimizedFile),
+        mimeType: optimizedFile.type,
+      }
+    );
+
+    URL.revokeObjectURL(item.url);
+
+    setSelected((current) =>
+      current.filter((_, i) => i !== index)
+    );
+
+    await queryClient.invalidateQueries({
+      queryKey: queryKeys.shopAdminCatalog.all,
+    });
+
+    setMessage("Image optimized and uploaded successfully.");
+  } catch (error) {
+    setSelected((current) =>
+      current.map((x, i) =>
+        i === index
+          ? {
+              ...x,
+              state: "failed",
+              error:
+                error instanceof Error
+                  ? error.message
+                  : "Upload failed",
+            }
+          : x,
+      ),
+    );
   }
+}
   async function update(
     id: string,
     body: { position?: number; primary?: boolean },

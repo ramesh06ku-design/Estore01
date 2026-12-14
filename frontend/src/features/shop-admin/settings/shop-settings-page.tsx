@@ -5,6 +5,9 @@ import { Skeleton } from "@/components/feedback/skeleton";
 import { PageHeader } from "@/components/navigation/page-header";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import {
+  BrandingImageUpload,
+} from "../media/branding-image-upload";
 import { Input } from "@/components/ui/input";
 import {
   usePaymentSettings,
@@ -69,6 +72,43 @@ export function ShopSettingsPage() {
         Only persisted backend-supported controls are shown. Storefront colours
         and social links are not currently part of the settings contract.
       </Alert>
+
+      <Card className="p-5">
+  <h2 className="font-bold">
+    Store branding
+  </h2>
+
+  <p className="mt-1 text-sm text-slate-500">
+    Manage your storefront logo and promotional banner.
+    Changes are saved separately from business settings.
+  </p>
+
+  <div className="mt-4 grid gap-4 lg:grid-cols-[1fr_2fr]">
+    <BrandingImageUpload
+      shopId={shop.data.shop._id}
+      resourceType="shop_logo"
+      currentUrl={shop.data.media.logo?.deliveryUrl}
+      disabled={actions.shop.isPending}
+      onSave={(mediaId) =>
+        actions.shop.mutateAsync({
+          logoMediaId: mediaId,
+        })
+      }
+    />
+
+    <BrandingImageUpload
+      shopId={shop.data.shop._id}
+      resourceType="shop_banner"
+      currentUrl={shop.data.media.banner?.deliveryUrl}
+      disabled={actions.shop.isPending}
+      onSave={(mediaId) =>
+        actions.shop.mutateAsync({
+          bannerMediaId: mediaId,
+        })
+      }
+    />
+  </div>
+</Card> 
       <BusinessForm
         key={shop.data.shop.updatedAt ?? shop.data.shop._id}
         value={shop.data}
@@ -113,8 +153,6 @@ function BusinessForm({
   const [postalCode, setPostalCode] = useState(
     s.businessAddress?.postalCode ?? "",
   );
-  const [logoMediaId, setLogo] = useState(s.logoMediaId ?? "");
-  const [bannerMediaId, setBanner] = useState(s.bannerMediaId ?? "");
   const [visible, setVisible] = useState(s.storefrontVisible ?? true);
   const [maintenance, setMaintenance] = useState(s.maintenanceMode ?? false);
   const [maintenanceMessage, setMaintenanceMessage] = useState(
@@ -136,8 +174,6 @@ function BusinessForm({
         contactEmail,
         contactPhone,
         businessAddress: { line1, city, state, postalCode, countryCode: "IN" },
-        logoMediaId: logoMediaId || null,
-        bannerMediaId: bannerMediaId || null,
         storefrontVisible: visible,
         maintenanceMode: maintenance,
         maintenanceMessage,
@@ -160,59 +196,68 @@ function BusinessForm({
             {message}
           </Alert>
         )}
+        
+
         <div className="grid gap-3 md:grid-cols-2">
-          <Input
-            required
-            minLength={2}
-            aria-label="Shop name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Shop name"
-          />
-          <Input
-            type="email"
-            aria-label="Contact email"
-            value={contactEmail}
-            onChange={(e) => setContactEmail(e.target.value)}
-            placeholder="Contact email"
-          />
-          <Input
-            aria-label="Contact phone"
-            value={contactPhone}
-            onChange={(e) => setContactPhone(e.target.value)}
-            placeholder="Contact phone"
-          />
-          <Input
-            required
-            aria-label="Business address"
-            value={line1}
-            onChange={(e) => setLine1(e.target.value)}
-            placeholder="Business address"
-          />
-          <Input
-            required
-            aria-label="Business city"
-            value={city}
-            onChange={(e) => setCity(e.target.value)}
-            placeholder="City"
-          />
-          <Input
-            required
-            aria-label="Business state"
-            value={state}
-            onChange={(e) => setState(e.target.value)}
-            placeholder="State"
-          />
-          <Input
-            required
-            pattern="[1-9][0-9]{5}"
-            aria-label="Business postal code"
-            value={postalCode}
-            onChange={(e) => setPostalCode(e.target.value)}
-            placeholder="Postal code"
-          />
-          <div />
-        </div>
+  <Input
+    required
+    minLength={2}
+    aria-label="Shop name"
+    value={name}
+    onChange={(e) => setName(e.target.value)}
+    placeholder="Shop name"
+  />
+
+  <Input
+    type="email"
+    aria-label="Contact email"
+    value={contactEmail}
+    onChange={(e) => setContactEmail(e.target.value)}
+    placeholder="Contact email"
+  />
+
+  <Input
+    aria-label="Contact phone"
+    value={contactPhone}
+    onChange={(e) => setContactPhone(e.target.value)}
+    placeholder="Contact phone"
+  />
+
+  <Input
+    required
+    aria-label="Business address"
+    value={line1}
+    onChange={(e) => setLine1(e.target.value)}
+    placeholder="Business address"
+  />
+
+  <Input
+    required
+    aria-label="Business city"
+    value={city}
+    onChange={(e) => setCity(e.target.value)}
+    placeholder="City"
+  />
+
+  <Input
+    required
+    aria-label="Business state"
+    value={state}
+    onChange={(e) => setState(e.target.value)}
+    placeholder="State"
+  />
+
+  <Input
+    required
+    pattern="[1-9][0-9]{5}"
+    aria-label="Business postal code"
+    value={postalCode}
+    onChange={(e) => setPostalCode(e.target.value)}
+    placeholder="Postal code"
+  />
+
+  <div />
+</div>
         <textarea
           aria-label="Shop description"
           className="min-h-24 w-full rounded-lg border p-3 text-sm"
@@ -221,22 +266,6 @@ function BusinessForm({
           onChange={(e) => setDescription(e.target.value)}
           placeholder="Business description"
         />
-        <div className="grid gap-3 md:grid-cols-2">
-          <Input
-            aria-label="Logo media ID"
-            pattern="[a-fA-F0-9]{24}"
-            value={logoMediaId}
-            onChange={(e) => setLogo(e.target.value)}
-            placeholder="Existing ready logo media ID"
-          />
-          <Input
-            aria-label="Banner media ID"
-            pattern="[a-fA-F0-9]{24}"
-            value={bannerMediaId}
-            onChange={(e) => setBanner(e.target.value)}
-            placeholder="Existing ready banner media ID"
-          />
-        </div>
         <div className="overflow-hidden rounded-xl border bg-slate-50">
           <div
             className="h-32 bg-cover bg-center"
@@ -386,26 +415,6 @@ function PaymentForm({
             Razorpay
           </label>
         </div>
-        <div className="grid gap-3 md:grid-cols-2">
-          <Input
-            aria-label="Direct UPI ID"
-            required={state.directUpiEnabled}
-            value={state.directUpiId ?? ""}
-            onChange={(e) =>
-              setState((v) => ({ ...v, directUpiId: e.target.value }))
-            }
-            placeholder="merchant@upi"
-          />
-          <Input
-            aria-label="Direct UPI payee name"
-            required={state.directUpiEnabled}
-            value={state.directUpiPayeeName ?? ""}
-            onChange={(e) =>
-              setState((v) => ({ ...v, directUpiPayeeName: e.target.value }))
-            }
-            placeholder="Payee name"
-          />
-        </div>
         <Alert>
           Direct UPI evidence still requires manual bank verification. Customer
           payments and platform billing remain separate.
@@ -476,48 +485,54 @@ function ShippingForm({
           />
           Shipping enabled
         </label>
+
         <div className="grid gap-3 md:grid-cols-2">
-          <Input
-            type="number"
-            min="0"
-            aria-label="Default shipping charge in paise"
-            value={state.defaultShippingChargePaise}
-            onChange={(e) =>
-              setState((v) => ({
-                ...v,
-                defaultShippingChargePaise: Number(e.target.value),
-              }))
-            }
-          />
-          <Input
-            type="number"
-            min="0"
-            aria-label="Free shipping threshold in paise"
-            value={free}
-            onChange={(e) => setFree(e.target.value)}
-            placeholder="Free shipping threshold (paise)"
-          />
-          <Input
-            type="number"
-            min="0"
-            aria-label="Minimum order value in paise"
-            value={minimum}
-            onChange={(e) => setMinimum(e.target.value)}
-            placeholder="Minimum order value (paise)"
-          />
-          <Input
-            aria-label="Supported pincodes"
-            value={supported}
-            onChange={(e) => setSupported(e.target.value)}
-            placeholder="Supported pincodes, comma-separated"
-          />
-          <Input
-            aria-label="Excluded pincodes"
-            value={excluded}
-            onChange={(e) => setExcluded(e.target.value)}
-            placeholder="Excluded pincodes, comma-separated"
-          />
-        </div>
+  <Input
+    type="number"
+    min="0"
+    aria-label="Default shipping charge in paise"
+    value={state.defaultShippingChargePaise}
+    onChange={(e) =>
+      setState((v) => ({
+        ...v,
+        defaultShippingChargePaise: Number(e.target.value),
+      }))
+    }
+  />
+
+  <Input
+    type="number"
+    min="0"
+    aria-label="Free shipping threshold in paise"
+    value={free}
+    onChange={(e) => setFree(e.target.value)}
+    placeholder="Free shipping threshold (paise)"
+  />
+
+  <Input
+    type="number"
+    min="0"
+    aria-label="Minimum order value in paise"
+    value={minimum}
+    onChange={(e) => setMinimum(e.target.value)}
+    placeholder="Minimum order value (paise)"
+  />
+
+  <Input
+    aria-label="Supported pincodes"
+    value={supported}
+    onChange={(e) => setSupported(e.target.value)}
+    placeholder="Supported pincodes, comma-separated"
+  />
+
+  <Input
+    aria-label="Excluded pincodes"
+    value={excluded}
+    onChange={(e) => setExcluded(e.target.value)}
+    placeholder="Excluded pincodes, comma-separated"
+  />
+</div>
+        
         <label className="flex gap-2 text-sm">
           <input
             type="checkbox"

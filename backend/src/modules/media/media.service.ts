@@ -20,12 +20,36 @@ import { MediaCleanupModel, MediaQuotaModel } from "./media-cleanup.model.js";
 import type { UpdateMediaInput } from "./media.validation.js";
 async function resourceExists(
   shopId: string,
-  t: "product" | "category",
+  t: "product" | "category" | "shop_logo" | "shop_banner",
   id: string,
 ) {
-  return t === "product"
-    ? ProductModel.exists({ _id: id, shopId, status: { $ne: "archived" } })
-    : CategoryModel.exists({ _id: id, shopId, status: "active" });
+  switch (t) {
+    case "product":
+      return ProductModel.exists({
+        _id: id,
+        shopId,
+        status: { $ne: "archived" },
+      });
+
+    case "category":
+      return CategoryModel.exists({
+        _id: id,
+        shopId,
+        status: "active",
+      });
+
+    case "shop_logo":
+    case "shop_banner":
+      if (id !== shopId) return false;
+
+      return ShopModel.exists({
+        _id: shopId,
+        status: "active",
+      });
+
+    default:
+      return false;
+  }
 }
 export const mediaService = {
   async authorize(shopId: string, input: any) {
@@ -71,19 +95,108 @@ export const mediaService = {
         "Invalid media completion",
         "INVALID_MEDIA_TOKEN",
       );
+
+      if (
+  !(await resourceExists(
+    shopId,
+    asset.resourceType as
+      | "product"
+      | "category"
+      | "shop_logo"
+      | "shop_banner",
+    String(asset.resourceId)
+  ))
+) {
+  throw new AppError(
+    409,
+    "Media resource is no longer available",
+    "MEDIA_RESOURCE_UNAVAILABLE"
+  );
+}
+
+const uploadActivity =
+  await MediaAssetModel.updateOne(
+    {
+      _id: asset._id,
+      shopId,
+      status: "pending",
+      uploadTokenHash:
+        hashOpaqueToken(input.uploadToken),
+    },
+    {
+      $set: {
+        updatedAt: new Date(),
+      },
+    },
+  );
+
+if (uploadActivity.matchedCount !== 1) {
+  throw new AppError(
+    409,
+    "Media upload is no longer available",
+    "MEDIA_UPLOAD_CANCELLED"
+  );
+}
     const info = await imageProvider.inspect(
-      asset.providerPublicId,
-      input.contentBase64
-        ? Buffer.from(input.contentBase64, "base64")
-        : undefined,
-      input.mimeType,
-    );
+  asset.providerPublicId,
+  input.contentBase64
+    ? Buffer.from(input.contentBase64, "base64")
+    : undefined,
+  input.mimeType,
+).catch(async (error: unknown) => {
+  await MediaCleanupModel.updateOne(
+    {
+      shopId,
+      mediaId: asset._id,
+      status: {
+        $in: ["pending", "processing", "failed"],
+      },
+    },
+    {
+      $setOnInsert: {
+        shopId,
+        mediaId: asset._id,
+        providerPublicId: asset.providerPublicId,
+        status: "pending",
+        attempts: 0,
+        nextAttemptAt: new Date(
+          Date.now() + 15 * 60_000
+        ),
+      },
+    },
+    { upsert: true },
+  );
+
+  throw error;
+});
     const plan = await getEntitlements(shopId);
-    const limit =
-      asset.resourceType === "product" ? plan.limits!.imagesPerProduct : 1;
+    const isBranding =
+  asset.resourceType === "shop_logo" ||
+  asset.resourceType === "shop_banner";
+
+const limit =
+  asset.resourceType === "product"
+    ? plan.limits!.imagesPerProduct
+    : isBranding
+      ? 2
+      : 1;
     const session = await mongoose.startSession();
     try {
       await session.withTransaction(async () => {
+        const pendingAsset = await MediaAssetModel.findOne({
+  _id: asset._id,
+  shopId,
+  status: "pending",
+  uploadTokenHash: hashOpaqueToken(input.uploadToken),
+}).session(session);
+
+if (!pendingAsset) {
+  throw new AppError(
+    409,
+    "Media upload is no longer available",
+    "MEDIA_UPLOAD_CANCELLED"
+  );
+}
         await MediaQuotaModel.updateOne(
           {
             shopId,
@@ -109,11 +222,41 @@ export const mediaService = {
             "Image allowance reached",
             "IMAGE_QUOTA_EXCEEDED",
           );
-        Object.assign(asset, info, {
-          status: "ready",
-          uploadTokenHash: undefined,
-        });
-        await asset.save({ session });
+        const completedAsset = await MediaAssetModel.findOneAndUpdate(
+  {
+    _id: asset._id,
+    shopId,
+    status: "pending",
+    uploadTokenHash: hashOpaqueToken(input.uploadToken),
+  },
+  {
+    $set: {
+      ...info,
+      status: "ready",
+    },
+    $unset: {
+      uploadTokenHash: 1,
+    },
+  },
+  {
+    new: true,
+    runValidators: true,
+    session,
+  },
+);
+
+if (!completedAsset) {
+  throw new AppError(
+    409,
+    "Media upload was cancelled",
+    "MEDIA_UPLOAD_CANCELLED"
+  );
+}
+
+Object.assign(asset, info, {
+  status: "ready",
+  uploadTokenHash: undefined,
+});
         if (asset.primary)
           await MediaAssetModel.updateMany(
             {

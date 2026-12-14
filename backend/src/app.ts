@@ -34,14 +34,38 @@ app.use(rateLimit({
     error: { code: 'RATE_LIMITED', message: 'Too many requests; try again later' },
   }),
 }));
-app.use(express.json({
+const mediaUploadJsonParser = express.json({
+  limit: '15mb',
+  strict: true,
+});
+
+const defaultJsonParser = express.json({
   limit: env.REQUEST_BODY_LIMIT,
   strict: true,
   verify(req, _res, buffer) {
     const request = req as Request;
-    if (request.originalUrl.startsWith('/api/v1/provider/')) request.rawBody = Buffer.from(buffer);
+
+    if (
+      request.originalUrl.startsWith('/api/v1/provider/')
+    ) {
+      request.rawBody = Buffer.from(buffer);
+    }
   },
-}));
+});
+
+app.use((req, res, next) => {
+  const isMediaUpload =
+    req.method === 'POST' &&
+    /^\/api\/v1\/tenant\/admin\/catalog\/media\/[a-fA-F0-9]{24}\/complete\/?$/.test(
+      req.path
+    );
+
+  if (isMediaUpload) {
+    return mediaUploadJsonParser(req, res, next);
+  }
+
+  return defaultJsonParser(req, res, next);
+});
 app.use(express.urlencoded({ extended: false, limit: env.REQUEST_BODY_LIMIT }));
 app.use('/api/v1', apiRouter);
 app.use(notFound);

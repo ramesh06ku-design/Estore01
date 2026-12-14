@@ -11,6 +11,9 @@ import {
   AlertCircle,
   Package,
   ShoppingBag,
+    UserRound,
+  Mail,
+  Phone,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/feedback/toast';
@@ -418,6 +421,97 @@ async function submit(event: SubmitEvent<HTMLFormElement>) {
     </div>
   </div>
 </header>
+
+{/* C2 — Customer information */}
+
+<section className={`${panel} sf-checkout-customer`}>
+
+  <div className="sf-customer-heading">
+    <div className="sf-customer-icon">
+      <UserRound size={24} strokeWidth={1.7} />
+    </div>
+
+    <div>
+      <h2>Customer information</h2>
+      <p>Your account and contact details</p>
+    </div>
+  </div>
+
+  {profile.isLoading ? (
+    <p className="sf-customer-note">
+      Loading your account information...
+    </p>
+  ) : profile.isError || !profile.data ? (
+    <div className="sf-customer-error">
+      <AlertCircle className="size-5 shrink-0" />
+
+      <div>
+        <strong>Unable to load customer information</strong>
+
+        <button
+          type="button"
+          onClick={() => void profile.refetch()}
+        >
+          Try again
+        </button>
+      </div>
+    </div>
+  ) : (
+    <>
+      <div className="sf-customer-grid">
+
+        <div className="sf-customer-detail is-full-width">
+          <UserRound size={18} />
+
+          <div>
+            <span>Full name</span>
+            <strong>
+              {profile.data.displayName || 'Not provided'}
+            </strong>
+          </div>
+        </div>
+
+        <div className="sf-customer-detail">
+          <Mail size={18} />
+
+          <div>
+            <span>Email address</span>
+            <strong>
+              {profile.data.email || 'Not provided'}
+            </strong>
+          </div>
+        </div>
+
+        <div className="sf-customer-detail">
+          <Phone size={18} />
+
+          <div>
+            <span>Mobile number</span>
+            <strong>
+              {profile.data.phone || 'Not provided'}
+            </strong>
+          </div>
+        </div>
+
+      </div>
+
+      <div className="sf-customer-footer">
+        <p>
+          Delivery contact details can be different
+          from your account information.
+        </p>
+
+        <Link
+          to="/account/settings"
+          className="sf-customer-edit"
+        >
+          Edit profile
+        </Link>
+      </div>
+    </>
+  )}
+
+</section>
 
       <section className={panel}>
         <h2 className="text-xl font-black">Delivery details</h2>

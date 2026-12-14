@@ -2,7 +2,12 @@ import { z } from "zod";
 const oid = z.string().regex(/^[a-f\d]{24}$/i);
 export const authorizeMediaSchema = z
   .object({
-    resourceType: z.enum(["product", "category"]),
+    resourceType: z.enum([
+  "product",
+  "category",
+  "shop_logo",
+  "shop_banner",
+]),
     resourceId: oid,
     position: z.number().int().min(0).max(1000).default(0),
     primary: z.boolean().default(false),

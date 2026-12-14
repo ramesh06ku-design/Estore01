@@ -20,6 +20,12 @@ const query = (values: Record<string, unknown>) => {
   return s ? `?${s}` : "";
 };
 export const catalogApi = {
+  deleteCategory: (r: MerchantRequest, id: string) =>
+  r<{ message: string }>(
+    "shop_member",
+    `/tenant/admin/catalog/categories/${encodeURIComponent(id)}/permanent`,
+    { method: "DELETE" },
+  ),
   products: (r: MerchantRequest, f: Record<string, unknown>) =>
     r<CursorPage<Product>>(
       "shop_member",

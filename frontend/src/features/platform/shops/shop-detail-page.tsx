@@ -12,10 +12,11 @@ import { formatCount, formatIstDateTime, formatPaise, titleCase } from '@/featur
 import { ApiError } from '@/services/api/client';
 import { ActionDialog } from './action-dialog';
 import { shopAdminUrl, storefrontUrl } from './format';
-import { useMemberStatusMutation, useShopAudit, useShopDetail, useShopStatusMutation } from './hooks';
+import { useMemberPasswordMutation, useMemberStatusMutation, useShopAudit, useShopDetail, useShopStatusMutation } from './hooks';
 import { shopLifecycleActions, type ShopLifecycleAction } from './lifecycle';
 import { ShopStatusBadge } from './shop-status-badge';
 import type { ShopMember } from './types';
+import { Eye, EyeOff, KeyRound } from 'lucide-react';
 
 type ShopAction = null | ShopLifecycleAction;
 type MemberAction = null | { member: ShopMember; target: 'active' | 'disabled' };
@@ -26,6 +27,11 @@ export function ShopDetailPage() {
   const audit = useShopAudit(shopId);
   const shopMutation = useShopStatusMutation(shopId);
   const memberMutation = useMemberStatusMutation(shopId);
+  const passwordMutation = useMemberPasswordMutation(shopId);
+
+const [passwordMember, setPasswordMember] = useState<ShopMember | null>(null);
+const [newPassword, setNewPassword] = useState('');
+const [showPassword, setShowPassword] = useState(false);
   const { notify } = useToast();
   const [shopAction, setShopAction] = useState<ShopAction>(null);
   const [memberAction, setMemberAction] = useState<MemberAction>(null);
@@ -41,6 +47,36 @@ export function ShopDetailPage() {
     try { await shopMutation.mutateAsync({ status: shopAction.target, reason }); notify(`${shop.name} is now ${shopAction.target}`); setShopAction(null); }
     catch (error) { notify(error instanceof ApiError ? error.message : 'Unable to update shop status', 'error'); }
   }
+  async function applyMemberPassword() {
+  if (!passwordMember || passwordMutation.isPending) return;
+
+  if (newPassword.length < 12 || newPassword.length > 128) {
+    notify('Password must be 12-128 characters', 'error');
+    return;
+  }
+
+  try {
+    await passwordMutation.mutateAsync({
+      memberId: passwordMember._id,
+      password: newPassword,
+    });
+
+    passwordMutation.reset();
+    setPasswordMember(null);
+    setNewPassword('');
+    setShowPassword(false);
+
+    notify('Password changed successfully');
+  } catch (error) {
+    passwordMutation.reset();
+    notify(
+      error instanceof ApiError
+        ? error.message
+        : 'Unable to change password',
+      'error'
+    );
+  }
+}
   async function applyMemberStatus(reason?: string) {
     if (!memberAction || !reason) return;
     try { await memberMutation.mutateAsync({ memberId: memberAction.member._id, status: memberAction.target, reason }); notify(`${memberAction.member.displayName} is now ${memberAction.target}`); setMemberAction(null); }
@@ -55,7 +91,19 @@ export function ShopDetailPage() {
     <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Shop overview"><Summary label="Customers" value={formatCount(data.counts.customers)} icon={UsersRound} /><Summary label="Products" value={formatCount(data.counts.products)} icon={Package} /><Summary label="Orders" value={formatCount(data.counts.totalOrders)} icon={ReceiptIndianRupee} /><Summary label="Gross order value" value={formatPaise(data.counts.grossOrderValuePaise)} icon={CalendarDays} /></section>
 
     <div className="grid gap-6 xl:grid-cols-[minmax(0,1.35fr)_minmax(20rem,0.65fr)]"><div className="space-y-6">
-      <Card className="overflow-hidden shadow-sm"><div className="border-b border-slate-100 p-5"><h2 className="font-bold text-slate-950">Owner and administrators</h2><p className="mt-1 text-sm text-slate-500">Account access is distinct from tenant lifecycle status.</p></div><div className="divide-y divide-slate-100">{data.administrators.map((member) => <div key={member._id} className="flex flex-col justify-between gap-3 p-5 sm:flex-row sm:items-center"><div className="flex items-start gap-3"><span className="flex size-9 items-center justify-center rounded-full bg-slate-100 text-slate-600"><UserRound className="size-4" /></span><div><div className="flex flex-wrap items-center gap-2"><p className="font-semibold text-slate-900">{member.displayName}</p><Badge>{titleCase(member.role)}</Badge><Badge className={member.status === 'active' ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}>{titleCase(member.status)}</Badge></div><p className="text-sm text-slate-500">{member.emailNormalized}</p><p className="mt-1 text-xs text-slate-400">Joined {formatIstDateTime(member.createdAt)} · Last login {member.lastLoginAt ? formatIstDateTime(member.lastLoginAt) : 'Never'}</p></div></div><Button variant={member.status === 'active' ? 'danger' : 'secondary'} onClick={() => setMemberAction({ member, target: member.status === 'active' ? 'disabled' : 'active' })}>{member.status === 'active' ? 'Disable access' : 'Reactivate access'}</Button></div>)}</div>{data.invitations.length > 0 && <div className="border-t border-slate-100 bg-slate-50 p-5"><h3 className="text-sm font-semibold text-slate-800">Pending invitations</h3>{data.invitations.map((invitation) => <p key={invitation._id} className="mt-2 text-sm text-slate-600">{invitation.emailNormalized} · {titleCase(invitation.role)} · expires {formatIstDateTime(invitation.expiresAt)}</p>)}</div>}</Card>
+      <Card className="overflow-hidden shadow-sm"><div className="border-b border-slate-100 p-5"><h2 className="font-bold text-slate-950">Owner and administrators</h2><p className="mt-1 text-sm text-slate-500">Account access is distinct from tenant lifecycle status.</p></div><div className="divide-y divide-slate-100">{data.administrators.map((member) => <div key={member._id} className="flex flex-col justify-between gap-3 p-5 sm:flex-row sm:items-center"><div className="flex items-start gap-3"><span className="flex size-9 items-center justify-center rounded-full bg-slate-100 text-slate-600"><UserRound className="size-4" /></span><div><div className="flex flex-wrap items-center gap-2"><p className="font-semibold text-slate-900">{member.displayName}</p><Badge>{titleCase(member.role)}</Badge><Badge className={member.status === 'active' ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}>{titleCase(member.status)}</Badge></div><p className="text-sm text-slate-500">{member.emailNormalized}</p><p className="mt-1 text-xs text-slate-400">Joined {formatIstDateTime(member.createdAt)} · Last login {member.lastLoginAt ? formatIstDateTime(member.lastLoginAt) : 'Never'}</p></div></div>
+      <Button
+  variant="secondary"
+  onClick={() => {
+    setPasswordMember(member);
+    setNewPassword('');
+    setShowPassword(false);
+  }}
+>
+  <KeyRound className="size-4" />
+  Change Password
+</Button>
+      <Button variant={member.status === 'active' ? 'danger' : 'secondary'} onClick={() => setMemberAction({ member, target: member.status === 'active' ? 'disabled' : 'active' })}>{member.status === 'active' ? 'Disable access' : 'Reactivate access'}</Button></div>)}</div>{data.invitations.length > 0 && <div className="border-t border-slate-100 bg-slate-50 p-5"><h3 className="text-sm font-semibold text-slate-800">Pending invitations</h3>{data.invitations.map((invitation) => <p key={invitation._id} className="mt-2 text-sm text-slate-600">{invitation.emailNormalized} · {titleCase(invitation.role)} · expires {formatIstDateTime(invitation.expiresAt)}</p>)}</div>}</Card>
 
       <Card className="overflow-hidden shadow-sm"><div className="border-b border-slate-100 p-5"><h2 className="font-bold text-slate-950">Audit history</h2><p className="mt-1 text-sm text-slate-500">Latest bounded platform and tenant events.</p></div>{audit.isLoading ? <div className="space-y-3 p-5"><Skeleton /><Skeleton /><Skeleton /></div> : audit.isError ? <div className="p-5"><ErrorState title="Audit unavailable" message={audit.error instanceof Error ? audit.error.message : 'Unable to load audit history'} onRetry={() => void audit.refetch()} /></div> : !audit.data?.items.length ? <p className="p-5 text-sm text-slate-500">No audit events are available.</p> : <div className="divide-y divide-slate-100">{audit.data.items.map((event) => <div key={event._id} className="p-5"><div className="flex flex-wrap items-center justify-between gap-2"><p className="font-medium text-slate-800">{titleCase(event.action.replaceAll('.', '_'))}</p><time className="text-xs text-slate-500">{formatIstDateTime(event.createdAt)}</time></div><p className="mt-1 text-xs text-slate-500">{titleCase(event.actorRole)} · {event.targetType}</p></div>)}</div>}</Card>
     </div><aside className="space-y-6">
@@ -65,6 +113,107 @@ export function ShopDetailPage() {
       <Card className="border-rose-200 p-5 shadow-sm"><div className="flex gap-3"><LockKeyhole className="mt-0.5 size-5 text-rose-600" /><div><h2 className="font-bold text-slate-950">Deletion unavailable</h2><p className="mt-2 text-sm leading-6 text-slate-600">Irreversible whole-shop deletion is disabled until financial, legal, retention and external-media policies are approved. No frontend bypass or cascade action is provided.</p></div></div></Card>
     </aside></div>
 
+    {passwordMember && (
+  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="change-password-title"
+      className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
+    >
+      <h2
+        id="change-password-title"
+        className="text-xl font-bold text-slate-900"
+      >
+        Change Password
+      </h2>
+
+      <p className="mt-2 text-sm text-slate-500">
+        {passwordMember.displayName}
+      </p>
+
+      <p className="text-sm text-slate-500">
+        {passwordMember.emailNormalized}
+      </p>
+
+      <div className="mt-5">
+        <label
+          htmlFor="new-shop-password"
+          className="text-sm font-semibold text-slate-700"
+        >
+          New Password
+        </label>
+
+        <div className="relative mt-2">
+          <input
+            id="new-shop-password"
+            type={showPassword ? 'text' : 'password'}
+            value={newPassword}
+            onChange={(event) =>
+              setNewPassword(event.target.value)
+            }
+            placeholder="Enter new password"
+            autoComplete="new-password"
+            maxLength={128}
+            disabled={passwordMutation.isPending}
+            className="w-full rounded-lg border border-slate-300 px-4 py-3 pr-12 outline-none focus:border-blue-500"
+          />
+
+          <button
+            type="button"
+            aria-label={showPassword ? 'Hide password' : 'Show password'}
+            onClick={() => setShowPassword(!showPassword)}
+            className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500"
+          >
+            {showPassword ? (
+              <EyeOff className="size-5" />
+            ) : (
+              <Eye className="size-5" />
+            )}
+          </button>
+        </div>
+
+        <p className="mt-2 text-xs text-slate-500">
+          Minimum 12 characters required.
+        </p>
+      </div>
+
+      <div className="mt-4 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">
+        Existing login sessions will be revoked.
+        The administrator must log in using the new password.
+      </div>
+
+      <div className="mt-6 flex justify-end gap-3">
+        <Button
+          variant="secondary"
+          disabled={passwordMutation.isPending}
+          onClick={() => {
+            setPasswordMember(null);
+            setNewPassword('');
+            setShowPassword(false);
+            passwordMutation.reset();
+          }}
+        >
+          Cancel
+        </Button>
+
+        <Button
+          variant="primary"
+          disabled={
+            newPassword.length < 12 ||
+            newPassword.length > 128 ||
+            passwordMutation.isPending
+          }
+          onClick={() => void applyMemberPassword()}
+        >
+          {passwordMutation.isPending
+            ? 'Saving...'
+            : 'Save Password'}
+        </Button>
+      </div>
+    </div>
+  </div>
+)}
     <ActionDialog open={Boolean(shopAction)} title={shopAction?.title ?? ''} description={shopAction?.description ?? ''} confirmLabel={shopAction?.label ?? 'Confirm'} danger={shopAction?.danger} reasonRequired={shopAction?.reasonRequired} loading={shopMutation.isPending} onCancel={() => setShopAction(null)} onConfirm={(reason) => void applyShopStatus(reason)} />
     <ActionDialog open={Boolean(memberAction)} title={`${memberAction?.target === 'disabled' ? 'Disable' : 'Reactivate'} administrator access?`} description={memberAction?.target === 'disabled' ? 'All active sessions for this administrator will be revoked. Reactivation will not revive those sessions.' : 'The administrator may authenticate again, but previous sessions remain revoked.'} confirmLabel={memberAction?.target === 'disabled' ? 'Disable access' : 'Reactivate access'} danger={memberAction?.target === 'disabled'} reasonRequired loading={memberMutation.isPending} onCancel={() => setMemberAction(null)} onConfirm={(reason) => void applyMemberStatus(reason)} />
   </div>;

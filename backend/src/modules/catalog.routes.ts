@@ -1,4 +1,5 @@
 import { Router, type Request } from "express";
+import { z } from "zod";
 import { asyncHandler } from "../common/utils/async-handler.js";
 import { authenticate, requireTenantRole } from "./auth/auth.middleware.js";
 import {
@@ -82,6 +83,30 @@ adminCatalogRouter.patch(
     }),
   ),
 );
+
+adminCatalogRouter.delete(
+  "/categories/:id/permanent",
+  requireTenantRole("shop_owner"),
+  asyncHandler(async (req, res) => {
+    const id = z
+      .string()
+      .regex(/^[a-fA-F0-9]{24}$/)
+      .parse(req.params.id);
+
+    const data = await categoryService.deletePermanently(
+      req.tenant!.shopId,
+      id,
+      req.auth!,
+      audit(req),
+    );
+
+    res.json({
+      success: true,
+      data,
+    });
+  }),
+);
+
 adminCatalogRouter.delete(
   "/categories/:id",
   asyncHandler(async (req, res) => {

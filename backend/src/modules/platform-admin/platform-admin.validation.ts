@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { dashboardRangeSchema } from '../dashboard/dashboard.validation.js';
 
+
 const objectId = z.string().regex(/^[a-f\d]{24}$/i);
 export const platformShopIdSchema = objectId;
 export const platformShopListSchema = z.object({
@@ -12,5 +13,8 @@ export const platformShopListSchema = z.object({
 export const platformPageSchema = z.object({ limit: z.coerce.number().int().min(1).max(100).default(20), cursor: objectId.optional() }).strict();
 export const platformShopStatusSchema = z.object({ status: z.enum(['active', 'suspended']), reason: z.string().trim().min(3).max(500).optional() }).strict().superRefine((value, context) => { if (value.status === 'suspended' && !value.reason) context.addIssue({ code: 'custom', path: ['reason'], message: 'Suspension reason is required' }); });
 export const platformMemberStatusSchema = z.object({ status: z.enum(['active', 'disabled']), reason: z.string().trim().min(3).max(500) }).strict();
+export const platformMemberPasswordSchema = z.object({
+  password: z.string().min(12).max(128),
+}).strict();
 export { dashboardRangeSchema as platformTrendSchema };
 export type PlatformShopListInput = z.infer<typeof platformShopListSchema>;

@@ -4,7 +4,6 @@ import {
   PackageCheck,
   Search,
   ShieldCheck,
-  Sparkles,
   Truck,
 } from 'lucide-react';
 
@@ -133,7 +132,7 @@ export function StorefrontHomePage() {
   );
 
   const items = products.data?.items ?? [];
-  const featured = items[0];
+  
 
   const categoryItems =
     categories.data?.items ?? [];
@@ -145,8 +144,7 @@ export function StorefrontHomePage() {
   */
 
   const heroImage =
-    shop.data?.media?.banner?.deliveryUrl ||
-    featured?.thumbnailUrl;
+  shop.data?.media?.banner?.deliveryUrl;
 
   return (
     <div className="sf-home">
@@ -156,65 +154,41 @@ export function StorefrontHomePage() {
       ======================================== */}
 
       <section
-        className="sf-container sf-home-hero"
-        aria-labelledby="home-title"
+  className="sf-container"
+  aria-label="Store promotional banner"
+>
+  {heroImage ? (
+    <div className="relative w-full overflow-hidden rounded-2xl sm:rounded-[2rem]">
+
+      <img
+        src={heroImage}
+        alt={`${shop.data?.shop.name ?? "Store"} promotional banner`}
+        className="block h-auto w-full"
+        loading="eager"
+        fetchPriority="high"
+      />
+
+      <Link
+        to="/products"
+        className="absolute bottom-3 left-3 inline-flex items-center gap-2 rounded-full bg-[#24394D] px-4 py-2 text-xs font-semibold text-white shadow-lg transition hover:bg-[#40566D] sm:bottom-6 sm:left-6 sm:px-6 sm:py-3 sm:text-sm lg:bottom-10 lg:left-10"
       >
-        <div className="sf-home-hero-copy">
-          <p className="sf-eyebrow">
-            {shop.data?.shop.name ?? 'Our store'}
-          </p>
+        Shop now
+        <ArrowRight className="size-4" />
+      </Link>
 
-          <h1 id="home-title">
-            Find something made for you.
-          </h1>
-
-          <p>
-            Explore this shop’s current collections,
-            real product information and live
-            availability.
-          </p>
-
-          <div className="sf-home-actions">
-            <Link to="/products">
-              <Button className="sf-button sf-button-primary">
-                Shop now
-                <ArrowRight className="size-4" />
-              </Button>
-            </Link>
-
-            {categoryItems[0] ? (
-              <Link
-                to={`/products?categoryId=${categoryItems[0]._id}`}
-              >
-                <Button
-                  variant="secondary"
-                  className="sf-button sf-button-secondary"
-                >
-                  Explore {categoryItems[0].name}
-                </Button>
-              </Link>
-            ) : null}
-          </div>
-        </div>
-
-        <div
-          className="sf-home-hero-art"
-          aria-hidden="true"
-        >
-          <div className="sf-home-art-orbit sf-home-art-orbit-one" />
-
-          <div className="sf-home-art-orbit sf-home-art-orbit-two" />
-
-          {heroImage ? (
-            <img
-              src={heroImage}
-              alt=""
-            />
-          ) : (
-            <Sparkles className="size-20" />
-          )}
-        </div>
-      </section>
+    </div>
+  ) : (
+    <div className="flex min-h-32 items-center justify-center rounded-2xl bg-[#D7E4F0] p-6">
+      <Link
+        to="/products"
+        className="inline-flex items-center gap-2 rounded-full bg-[#24394D] px-6 py-3 text-sm font-semibold text-white transition hover:bg-[#40566D]"
+      >
+        Shop now
+        <ArrowRight className="size-4" />
+      </Link>
+    </div>
+  )}
+</section>
 
       {/* ========================================
           Categories Section

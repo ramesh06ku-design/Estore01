@@ -2,6 +2,7 @@ import { lazy, Suspense } from "react";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { Spinner } from "@/components/feedback/spinner";
 import { HostGuard, ProtectedRoute, RootDispatcher } from "./route-guards";
+import { CustomerAuthEntry } from "@/features/auth/customer-auth-entry";
 
 const AuthLayout = lazy(() =>
   import("@/layouts/auth/auth-layout").then((module) => ({
@@ -33,11 +34,7 @@ const LoginPage = lazy(() =>
     default: module.LoginPage,
   })),
 );
-const CustomerRegistrationPage = lazy(() =>
-  import("@/features/auth/customer-registration-page").then((module) => ({
-    default: module.CustomerRegistrationPage,
-  })),
-);
+
 const PlatformHomePage = lazy(() =>
   import("@/features/platform/platform-home-page").then((module) => ({
     default: module.PlatformHomePage,
@@ -381,8 +378,15 @@ export function AppRouter() {
           <Route path="/" element={<RootDispatcher />}>
             <Route element={<HostGuard mode="tenant" />}>
               <Route element={<AuthLayout />}>
-                <Route path="login" element={<LoginPage domain="customer" />} />
-                <Route path="register" element={<CustomerRegistrationPage />} />
+                <Route
+  path="login"
+  element={<CustomerAuthEntry mode="login" />}
+/>
+
+<Route
+  path="register"
+  element={<CustomerAuthEntry mode="register" />}
+/>
                 <Route
                   path="admin/login"
                   element={<LoginPage domain="shop_member" />}

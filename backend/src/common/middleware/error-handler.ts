@@ -8,6 +8,22 @@ function isDuplicateKeyError(error: unknown): boolean {
 }
 
 export const errorHandler: ErrorRequestHandler = (error: unknown, req, res, _next) => {
+    if (
+    typeof error === 'object' &&
+    error !== null &&
+    'type' in error &&
+    error.type === 'entity.too.large'
+  ) {
+    res.status(413).json({
+      success: false,
+      error: {
+        code: 'PAYLOAD_TOO_LARGE',
+        message: 'Upload exceeds the allowed request size.',
+      },
+      requestId: req.requestId,
+    });
+    return;
+  }
   if (error instanceof ZodError) {
     res.status(400).json({
       success: false,

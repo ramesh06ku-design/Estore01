@@ -19,6 +19,7 @@ import { ShopModel } from '../shops/shop.model.js';
 import { shopService } from '../shops/shop.service.js';
 import type { DashboardRangeInput } from '../dashboard/dashboard.validation.js';
 import type { PlatformShopListInput } from './platform-admin.validation.js';
+import { hashPassword } from '../auth/password.js';
 
 const successfulPaymentTypes = ['payment_success', 'manual_approval'];
 const successfulRefundTypes = ['provider_succeeded', 'manual_succeeded'];
@@ -79,6 +80,67 @@ export const platformAdminService = {
   async audit(shopId: string, input: { limit: number; cursor?: string | undefined }) { await ensureShop(shopId); const items = await AuditEventModel.find({ shopId: id(shopId), ...(input.cursor ? { _id: { $lt: id(input.cursor) } } : {}) }).select('actorId actorRole actorDomain action targetType targetId requestId metadata createdAt').sort({ _id: -1 }).limit(input.limit).lean(); return page(items, input.limit); },
   async admins(shopId: string, input: { limit: number; cursor?: string | undefined }) { await ensureShop(shopId); const members = await ShopMemberModel.find({ shopId: id(shopId), ...(input.cursor ? { _id: { $lt: id(input.cursor) } } : {}) }).select('emailNormalized displayName role status emailVerifiedAt lastLoginAt createdAt updatedAt').sort({ _id: -1 }).limit(input.limit).lean(); const invitations = await ShopInvitationModel.find({ shopId: id(shopId), status: 'pending' }).select('emailNormalized role status expiresAt createdAt').sort({ _id: -1 }).limit(100).lean(); return { ...page(members, input.limit), invitations }; },
   async setShopStatus(shopId: string, status: 'active' | 'suspended', reason: string | undefined, actor: AuthPrincipal, audit: AuditContext) { const shop = await ensureShop(shopId); if (shop.status === status) throw new AppError(409, `Shop is already ${status}`, 'SHOP_STATUS_UNCHANGED'); if (status === 'suspended' && shop.status === 'active') return shopService.transition(shopId, 'suspend', reason, actor, audit); if (status === 'active' && shop.status === 'pending') return shopService.transition(shopId, 'approve', reason, actor, audit); if (status === 'active' && shop.status === 'suspended') return shopService.transition(shopId, 'reactivate', reason, actor, audit); throw new AppError(409, `Cannot change shop from ${shop.status} to ${status}`, 'INVALID_SHOP_STATUS_TRANSITION'); },
+  async setMemberPassword(
+  shopId: string,
+  memberId: string,
+  password: string,
+  actor: AuthPrincipal,
+  audit: AuditContext
+) {
+  await ensureShop(shopId);
+
+  const passwordHash = await hashPassword(password);
+  const session = await mongoose.startSession();
+
+  try {
+    await session.withTransaction(async () => {
+      const member = await ShopMemberModel.findOne({
+        _id: memberId,
+        shopId,
+      }).session(session);
+
+      if (!member) {
+        throw new AppError(
+          404,
+          'Shop administrator not found',
+          'MEMBER_NOT_FOUND'
+        );
+      }
+
+      member.passwordHash = passwordHash;
+      member.passwordChangedAt = new Date();
+
+      await member.save({ session });
+
+      await revokeAllIdentitySessions(
+        {
+          domain: 'shop_member',
+          subjectId: memberId,
+          shopId,
+          reason: 'password_reset',
+        },
+        session
+      );
+
+      await recordAuditEvent(
+        {
+          ...audit,
+          actor,
+          shopId,
+          action: 'platform.shop_member_password_reset',
+          targetType: 'shop_member',
+          targetId: memberId,
+          metadata: {},
+        },
+        session
+      );
+    });
+
+    return { message: 'Password changed successfully' };
+  } finally {
+    await session.endSession();
+  }
+},
   async setMemberStatus(shopId: string, memberId: string, status: 'active' | 'disabled', reason: string, actor: AuthPrincipal, audit: AuditContext) {
     await ensureShop(shopId); const session = await mongoose.startSession(); try { let result: InstanceType<typeof ShopMemberModel> | null = null; await session.withTransaction(async () => { const member = await ShopMemberModel.findOne({ _id: memberId, shopId }).session(session); if (!member) throw new AppError(404, 'Shop administrator not found', 'MEMBER_NOT_FOUND'); if (member.status === status) throw new AppError(409, `Administrator is already ${status}`, 'MEMBER_STATUS_UNCHANGED'); const previousStatus = member.status; member.status = status; await member.save({ session }); if (status === 'disabled') await revokeAllIdentitySessions({ domain: 'shop_member', subjectId: memberId, shopId, reason: 'platform_admin_disabled' }, session); await recordAuditEvent({ ...audit, actor, shopId, action: `platform.shop_member_${status}`, targetType: 'shop_member', targetId: memberId, metadata: { previousStatus, newStatus: status, reason } }, session); result = member; }); return result!.toObject(); } finally { await session.endSession(); }
   },

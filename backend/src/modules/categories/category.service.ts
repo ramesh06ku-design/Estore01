@@ -4,6 +4,8 @@ import type { AuthPrincipal } from "../auth/auth.types.js";
 import { ProductModel } from "../products/product.model.js";
 import { MediaAssetModel } from "../media/media.model.js";
 import { CategoryModel } from "./category.model.js";
+import mongoose from "mongoose";
+import { queueResourceMediaCleanup } from "../media/cleanup.service.js";
 
 async function validateParent(
   shopId: string,
@@ -42,6 +44,94 @@ async function validateParent(
 }
 
 export const categoryService = {
+  async deletePermanently(
+  shopId: string,
+  id: string,
+  actor: AuthPrincipal,
+  audit: AuditContext,
+) {
+  const session = await mongoose.startSession();
+
+  try {
+    await session.withTransaction(async () => {
+      const category = await CategoryModel.findOne({
+        _id: id,
+        shopId,
+      }).session(session);
+
+      if (!category) {
+        throw new AppError(
+          404,
+          "Category not found",
+          "CATEGORY_NOT_FOUND"
+        );
+      }
+
+      if (category.status !== "archived") {
+        throw new AppError(
+          409,
+          "Archive the category before deleting it",
+          "CATEGORY_ARCHIVE_REQUIRED"
+        );
+      }
+
+      const product = await ProductModel.exists({
+        shopId,
+        categoryIds: id,
+      }).session(session);
+
+      if (product) {
+        throw new AppError(
+          409,
+          "Category is referenced by products",
+          "CATEGORY_IN_USE"
+        );
+      }
+
+      const child = await CategoryModel.exists({
+        shopId,
+        parentId: id,
+      }).session(session);
+
+      if (child) {
+        throw new AppError(
+          409,
+          "Delete child categories first",
+          "CATEGORY_HAS_CHILDREN"
+        );
+      }
+
+      const queuedImages = await queueResourceMediaCleanup(
+        shopId,
+        "category",
+        id,
+        session
+      );
+
+      await CategoryModel.deleteOne({
+        _id: id,
+        shopId,
+        status: "archived",
+      }).session(session);
+
+      await recordAuditEvent({
+        ...audit,
+        actor,
+        shopId,
+        action: "category.permanently_deleted",
+        targetType: "category",
+        targetId: id,
+        metadata: { queuedImages },
+      }, session);
+    });
+
+    return {
+      message: "Category deleted. Image cleanup queued.",
+    };
+  } finally {
+    await session.endSession();
+  }
+},
   async create(
     shopId: string,
     input: Record<string, unknown>,

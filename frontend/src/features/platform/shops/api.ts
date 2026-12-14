@@ -33,3 +33,19 @@ export function setShopStatus(request: PlatformRequest, shopId: string, status: 
 export function setShopMemberStatus(request: PlatformRequest, shopId: string, memberId: string, status: 'active' | 'disabled', reason: string) {
   return request<ShopMember>('platform', `/platform/shops/${encodeURIComponent(shopId)}/admins/${encodeURIComponent(memberId)}/status`, { method: 'PATCH', body: { status, reason } });
 }
+
+export function setShopMemberPassword(
+  request: PlatformRequest,
+  shopId: string,
+  memberId: string,
+  password: string
+) {
+  return request<{ message: string }>(
+    'platform',
+    `/platform/shops/${encodeURIComponent(shopId)}/admins/${encodeURIComponent(memberId)}/password`,
+    {
+      method: 'PATCH',
+      body: { password },
+    }
+  );
+}

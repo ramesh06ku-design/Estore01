@@ -3,6 +3,9 @@ import { closeHttpServer, listenHttpServer } from './common/utils/http-server.js
 import { connectDatabase, disconnectDatabase } from './config/database.js';
 import { env } from './config/env.js';
 import { logger } from './config/logger.js';
+import {
+  startMediaCleanupWorker,
+} from './modules/media/cleanup.worker.js';
 
 async function main(): Promise<void> {
   await connectDatabase();
@@ -21,6 +24,11 @@ async function main(): Promise<void> {
   logger.info({ port: env.PORT }, 'API listening');
   let closing = false;
 
+  const stopMediaCleanupWorker =
+  process.env.MEDIA_CLEANUP_ENABLED === 'true'
+    ? startMediaCleanupWorker()
+    : async () => {};
+
   async function shutdown(signal: string, exitCode = 0): Promise<void> {
     if (closing) return;
     closing = true;
@@ -35,7 +43,8 @@ async function main(): Promise<void> {
 
     try {
       await closeHttpServer(server);
-      await disconnectDatabase();
+await stopMediaCleanupWorker();
+await disconnectDatabase();
       process.exitCode = exitCode;
     } catch (error) {
       logger.error({ err: error }, 'Graceful shutdown failed');
